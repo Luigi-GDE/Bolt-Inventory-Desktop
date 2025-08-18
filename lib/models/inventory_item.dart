@@ -1,0 +1,129 @@
+class InventoryItem {
+  final String id;
+  final String itemName;
+  final String inventoryNumber;
+  final int quantity;
+  final int lowStockThreshold;
+  final String? locationId;
+  final String? supplierId;
+  final DateTime createdAt;
+
+  // Additional fields for display
+  final String? locationName;
+  final String? supplierName;
+
+  InventoryItem({
+    required this.id,
+    required this.itemName,
+    required this.inventoryNumber,
+    required this.quantity,
+    required this.lowStockThreshold,
+    this.locationId,
+    this.supplierId,
+    required this.createdAt,
+    this.locationName,
+    this.supplierName,
+  });
+
+  // Convert from Supabase JSON to InventoryItem object
+  factory InventoryItem.fromJson(Map<String, dynamic> json) {
+    return InventoryItem(
+      id: json['id'] as String,
+      itemName: json['item_name'] as String,
+      inventoryNumber: json['inventory_number'] as String,
+      quantity: json['quantity'] as int,
+      lowStockThreshold: json['low_stock_threshold'] as int,
+      locationId: json['location_id'] as String?,
+      supplierId: json['supplier_id'] as String?,
+      createdAt: DateTime.parse(json['created_at'] as String),
+      locationName: json['location_name'] as String?,
+      supplierName: json['supplier_name'] as String?,
+    );
+  }
+
+  // Convert InventoryItem object to JSON for Supabase
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'item_name': itemName,
+      'inventory_number': inventoryNumber,
+      'quantity': quantity,
+      'low_stock_threshold': lowStockThreshold,
+      'location_id': locationId,
+      'supplier_id': supplierId,
+      'created_at': createdAt.toIso8601String(),
+    };
+  }
+
+  // For creating new inventory items (without ID and created_at)
+  Map<String, dynamic> toInsertJson() {
+    return {
+      'item_name': itemName,
+      'inventory_number': inventoryNumber,
+      'quantity': quantity,
+      'low_stock_threshold': lowStockThreshold,
+      'location_id': locationId,
+      'supplier_id': supplierId,
+    };
+  }
+
+  // Create a copy with updated fields
+  InventoryItem copyWith({
+    String? id,
+    String? itemName,
+    String? inventoryNumber,
+    int? quantity,
+    int? lowStockThreshold,
+    String? locationId,
+    String? supplierId,
+    DateTime? createdAt,
+    String? locationName,
+    String? supplierName,
+  }) {
+    return InventoryItem(
+      id: id ?? this.id,
+      itemName: itemName ?? this.itemName,
+      inventoryNumber: inventoryNumber ?? this.inventoryNumber,
+      quantity: quantity ?? this.quantity,
+      lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
+      locationId: locationId ?? this.locationId,
+      supplierId: supplierId ?? this.supplierId,
+      createdAt: createdAt ?? this.createdAt,
+      locationName: locationName ?? this.locationName,
+      supplierName: supplierName ?? this.supplierName,
+    );
+  }
+
+  bool get isLowStock => quantity <= lowStockThreshold;
+
+  @override
+  String toString() {
+    return 'InventoryItem(id: $id, itemName: $itemName, inventoryNumber: $inventoryNumber, quantity: $quantity, lowStockThreshold: $lowStockThreshold)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is InventoryItem &&
+        other.id == id &&
+        other.itemName == itemName &&
+        other.inventoryNumber == inventoryNumber &&
+        other.quantity == quantity &&
+        other.lowStockThreshold == lowStockThreshold &&
+        other.locationId == locationId &&
+        other.supplierId == supplierId &&
+        other.createdAt == createdAt;
+  }
+
+  @override
+  int get hashCode {
+    return id.hashCode ^
+        itemName.hashCode ^
+        inventoryNumber.hashCode ^
+        quantity.hashCode ^
+        lowStockThreshold.hashCode ^
+        locationId.hashCode ^
+        supplierId.hashCode ^
+        createdAt.hashCode;
+  }
+}
