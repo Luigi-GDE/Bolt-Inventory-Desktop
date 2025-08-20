@@ -167,59 +167,39 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
     }
   }
 
-  Widget _buildQuickStatCard(String title, String value, IconData icon, Color color) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+  Widget _buildCompactStat({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: 16,
+          color: color,
+        ),
+        const SizedBox(width: 6),
+        Text(
+          value,
+          style: GoogleFonts.roboto(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: color,
           ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 24),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: GoogleFonts.roboto(
+            fontSize: 12,
+            color: Colors.grey.shade600,
+            fontWeight: FontWeight.w500,
           ),
-          const SizedBox(height: 12),
-          TweenAnimationBuilder<int>(
-            tween: IntTween(begin: 0, end: int.tryParse(value) ?? 0),
-            duration: const Duration(milliseconds: 800),
-            builder: (context, value, child) {
-              return Text(
-                value.toString(),
-                style: GoogleFonts.roboto(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            style: GoogleFonts.roboto(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: Colors.grey.shade600,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -247,53 +227,24 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
   Widget _buildInventoryPage() {
     return Column(
       children: [
-        // Modern header section with centered stats cards
+        // Sticky control header (search, filters, add button, and compact stats)
         Container(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.05),
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.02),
-              ],
-            ),
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Centered stats cards
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _buildQuickStatCard(
-                      "Total Items", 
-                      _inventoryItems.length.toString(),
-                      Icons.inventory_2_outlined,
-                      Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 24),
-                    _buildQuickStatCard(
-                      "Low Stock", 
-                      _inventoryItems.where((item) => item.isLowStock).length.toString(),
-                      Icons.warning_outlined,
-                      Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 24),
-                    _buildQuickStatCard(
-                      "Suppliers", 
-                      _suppliers.length.toString(),
-                      Icons.business_outlined,
-                      Theme.of(context).colorScheme.primary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                
-                // Search and action bar
-                Row(
+          child: Column(
+            children: [
+              // Main controls row
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Row(
                   children: [
                     Expanded(
                       child: Container(
@@ -524,12 +475,59 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              
+              // Compact stats bar
+              Container(
+                margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Row(
+                  children: [
+                    _buildCompactStat(
+                      icon: Icons.inventory_2_outlined,
+                      label: "Total Items",
+                      value: _inventoryItems.length.toString(),
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 24),
+                    _buildCompactStat(
+                      icon: Icons.warning_outlined,
+                      label: "Low Stock",
+                      value: _inventoryItems.where((item) => item.isLowStock).length.toString(),
+                      color: _inventoryItems.any((item) => item.isLowStock) 
+                          ? const Color(0xFFE65100) 
+                          : Colors.grey.shade600,
+                    ),
+                    const SizedBox(width: 24),
+                    _buildCompactStat(
+                      icon: Icons.business_outlined,
+                      label: "Suppliers",
+                      value: _suppliers.length.toString(),
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const Spacer(),
+                    // Quick overview text
+                    Text(
+                      "${_filteredItems.length} of ${_inventoryItems.length} items shown",
+                      style: GoogleFonts.roboto(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         
-        // Inventory table
+        // Scrollable content area
         Expanded(
           child: _isLoading
               ? Center(

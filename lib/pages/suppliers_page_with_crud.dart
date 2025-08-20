@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/supplier.dart';
 import '../services/supplier_service.dart';
+import '../services/data_preloader_service.dart';
 
 class SuppliersPageWithCrud extends StatefulWidget {
   const SuppliersPageWithCrud({super.key});
@@ -12,6 +13,7 @@ class SuppliersPageWithCrud extends StatefulWidget {
 
 class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
   final SupplierService _supplierService = SupplierService();
+  final DataPreloaderService _preloader = DataPreloaderService();
   final TextEditingController _searchController = TextEditingController();
   
   List<Supplier> _suppliers = [];
@@ -33,6 +35,24 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
   }
 
   Future<void> _loadSuppliers() async {
+    // First, try to use preloaded data
+    final preloadedSuppliers = _preloader.suppliers;
+    
+    if (preloadedSuppliers != null) {
+      // Use preloaded data immediately - no loading required!
+      setState(() {
+        _suppliers = preloadedSuppliers;
+        _filteredSuppliers = preloadedSuppliers;
+        _isLoading = false; // Explicitly set to false since we have data
+      });
+      
+      debugPrint('✅ Using preloaded suppliers data: ${_suppliers.length} suppliers');
+      return;
+    }
+    
+    debugPrint('⏳ Preloaded suppliers data not available, loading manually...');
+    
+    // Fallback: load data manually if preloading failed or isn't ready
     if (mounted) {
       setState(() {
         _isLoading = true;
@@ -74,11 +94,20 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
   Future<void> _showAddSupplierDialog() async {
     await showDialog(
       context: context,
-      builder: (context) => AddEditSupplierDialog(
+      builder: (dialogContext) => AddEditSupplierDialog(
         onSave: (name, contactInfo) async {
           try {
-            await _supplierService.createSupplier(name, contactInfo);
-            _loadSuppliers();
+            final newSupplier = await _supplierService.createSupplier(name, contactInfo);
+            
+            // Update cache with new supplier
+            _preloader.addSupplierToCache(newSupplier);
+            
+            // Refresh local state from updated cache
+            setState(() {
+              _suppliers = _preloader.suppliers ?? _suppliers;
+              _filterSuppliers();
+            });
+            
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Supplier added successfully')),
@@ -99,12 +128,21 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
   Future<void> _showEditSupplierDialog(Supplier supplier) async {
     await showDialog(
       context: context,
-      builder: (context) => AddEditSupplierDialog(
+      builder: (dialogContext) => AddEditSupplierDialog(
         supplier: supplier,
         onSave: (name, contactInfo) async {
           try {
-            await _supplierService.updateSupplier(supplier.id, name, contactInfo);
-            _loadSuppliers();
+            final updatedSupplier = await _supplierService.updateSupplier(supplier.id, name, contactInfo);
+            
+            // Update cache with modified supplier
+            _preloader.updateSupplierInCache(updatedSupplier);
+            
+            // Refresh local state from updated cache
+            setState(() {
+              _suppliers = _preloader.suppliers ?? _suppliers;
+              _filterSuppliers();
+            });
+            
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Supplier updated successfully')),
@@ -145,7 +183,16 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
     if (confirmed == true) {
       try {
         await _supplierService.deleteSupplier(supplier.id);
-        _loadSuppliers();
+        
+        // Update cache - remove supplier
+        _preloader.removeSupplierFromCache(supplier.id);
+        
+        // Refresh local state from updated cache
+        setState(() {
+          _suppliers = _preloader.suppliers ?? _suppliers;
+          _filterSuppliers();
+        });
+        
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Supplier deleted successfully')),
@@ -278,7 +325,7 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
                             Container(
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
                                 borderRadius: const BorderRadius.only(
                                   topLeft: Radius.circular(12),
                                   topRight: Radius.circular(12),

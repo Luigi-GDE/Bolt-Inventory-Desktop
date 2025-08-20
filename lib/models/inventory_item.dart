@@ -1,3 +1,5 @@
+import 'inventory_item_detail.dart';
+
 class InventoryItem {
   final String id;
   final String itemName;
@@ -95,6 +97,54 @@ class InventoryItem {
   }
 
   bool get isLowStock => quantity <= lowStockThreshold;
+
+  /// Calculate actual stock count based on tracking type
+  /// If individual items exist, use their count; otherwise use bulk quantity
+  int getActualStockCount(List<InventoryItemDetail> individualItems) {
+    final itemsForThis = individualItems
+        .where((item) => item.inventoryId == id)
+        .toList();
+    
+    if (itemsForThis.isNotEmpty) {
+      // QR-based tracking: count individual items with 'in_stock' status
+      return itemsForThis
+          .where((item) => item.status == ItemStatus.inStock)
+          .length;
+    } else {
+      // Location-based tracking: use bulk quantity
+      return quantity;
+    }
+  }
+
+  /// Check if this item uses individual (QR-based) tracking
+  bool hasIndividualTracking(List<InventoryItemDetail> individualItems) {
+    return individualItems.any((item) => item.inventoryId == id);
+  }
+
+  /// Check if item is low stock based on actual count
+  bool isLowStockActual(List<InventoryItemDetail> individualItems) {
+    return getActualStockCount(individualItems) <= lowStockThreshold;
+  }
+
+  /// Get status breakdown for individual items
+  Map<String, int> getStatusBreakdown(List<InventoryItemDetail> individualItems) {
+    final itemsForThis = individualItems
+        .where((item) => item.inventoryId == id)
+        .toList();
+    
+    if (itemsForThis.isEmpty) return {};
+    
+    final breakdown = <String, int>{};
+    for (final status in ItemStatus.values) {
+      final count = itemsForThis
+          .where((item) => item.status == status)
+          .length;
+      if (count > 0) {
+        breakdown[status.toString().split('.').last] = count;
+      }
+    }
+    return breakdown;
+  }
 
   @override
   String toString() {

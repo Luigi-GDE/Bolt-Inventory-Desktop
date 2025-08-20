@@ -1,12 +1,18 @@
-# bolt_desk
+# Bolt Desk - Inventory Management System
 
-A new Flutter project.
+A modern Flutter desktop application for inventory management with suppliers, notifications, and comprehensive CRUD operations.
+
+## Features
+
+- **Inventory Management**: Add, edit, delete, and track inventory items
+- **Supplier Management**: Manage supplier information and relationships
+- **Modern UI**: Card/table view toggle with Material Design 3
+- **Real-time Search**: Filter items and suppliers with live search
+- **Notifications**: Built-in notification system
+- **Supabase Integration**: Cloud database backend
+- **Cross-platform**: Supports Windows, macOS, and Linux
 
 ## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
 
 - [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
 - [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)

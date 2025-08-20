@@ -34,29 +34,17 @@ class InventoryService {
     }
   }
 
-  // Get low stock items
+  // Get low stock items - compare quantity column with low_stock_threshold column
   Future<List<InventoryItem>> getLowStockItems() async {
     try {
-      final response = await _client
-          .from('inventory')
-          .select('''
-            *,
-            suppliers(name),
-            locations(name)
-          ''')
-          .filter('quantity', 'lte', 'low_stock_threshold')
-          .order('quantity', ascending: true);
+      // Get all items first, then filter in Dart since PostgreSQL column comparison
+      // in Supabase filters can be tricky
+      final allItems = await getAllInventoryItems();
       
-      return (response as List).map((item) {
-        final supplierName = item['suppliers']?['name'] as String?;
-        final locationName = item['locations']?['name'] as String?;
-        
-        return InventoryItem.fromJson({
-          ...item,
-          'supplier_name': supplierName,
-          'location_name': locationName,
-        });
-      }).toList();
+      return allItems.where((item) => 
+          item.quantity <= item.lowStockThreshold
+      ).toList()..sort((a, b) => a.quantity.compareTo(b.quantity));
+      
     } catch (e) {
       throw Exception('Failed to fetch low stock items: $e');
     }

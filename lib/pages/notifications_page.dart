@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/notification.dart';
 import '../services/notification_service.dart';
+import '../services/data_preloader_service.dart';
 
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
@@ -12,6 +13,7 @@ class NotificationsPage extends StatefulWidget {
 
 class _NotificationsPageState extends State<NotificationsPage> {
   final NotificationService _notificationService = NotificationService();
+  final DataPreloaderService _preloader = DataPreloaderService();
   
   List<AppNotification> _notifications = [];
   bool _isLoading = false;
@@ -24,7 +26,39 @@ class _NotificationsPageState extends State<NotificationsPage> {
     _loadNotifications();
   }
 
+  /// Load notifications using preloaded data first, then fallback to API
   Future<void> _loadNotifications() async {
+    // Priority 1: Try to use preloaded data for instant loading
+    if (_tryLoadFromCache()) return;
+    
+    // Priority 2: Fallback to manual loading
+    await _loadNotificationsManually();
+  }
+
+  /// Attempt to load notifications from preloaded cache
+  bool _tryLoadFromCache() {
+    final preloadedNotifications = _preloader.notifications;
+    
+    if (preloadedNotifications != null) {
+      setState(() {
+        _notifications = _showOnlyUnread 
+            ? preloadedNotifications.where((n) => !n.isRead).toList()
+            : preloadedNotifications;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+      
+      debugPrint('✅ Using preloaded notifications: ${_notifications.length} notifications');
+      return true;
+    }
+    
+    return false;
+  }
+
+  /// Manual notification loading with error handling
+  Future<void> _loadNotificationsManually() async {
+    debugPrint('⏳ Preloaded notifications unavailable, loading manually...');
+    
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -34,15 +68,22 @@ class _NotificationsPageState extends State<NotificationsPage> {
       final notifications = _showOnlyUnread 
           ? await _notificationService.getUnreadNotifications()
           : await _notificationService.getAllNotifications();
-      setState(() {
-        _notifications = notifications;
-        _isLoading = false;
-      });
+      
+      if (mounted) {
+        setState(() {
+          _notifications = notifications;
+          _isLoading = false;
+        });
+        debugPrint('✅ Manual notification loading completed: ${notifications.length} notifications');
+      }
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Failed to load notifications: $e';
+          _isLoading = false;
+        });
+        debugPrint('❌ Error loading notifications: $e');
+      }
     }
   }
 
@@ -51,7 +92,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
     
     try {
       await _notificationService.markAsRead(notification.id);
-      _loadNotifications();
+      
+      // Update cache with modified notification
+      final updatedNotification = notification.copyWith(isRead: true);
+      _preloader.updateNotificationInCache(updatedNotification);
+      
+      // Refresh local state from updated cache
+      setState(() {
+        _notifications = _preloader.notifications?.where((n) => 
+          _showOnlyUnread ? !n.isRead : true
+        ).toList() ?? _notifications;
+      });
+      
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Notification marked as read')),
@@ -69,7 +121,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Future<void> _markAllAsRead() async {
     try {
       await _notificationService.markAllAsRead();
-      _loadNotifications();
+      
+      // Refresh the notification cache
+      await _preloader.refreshNotificationData();
+      
+      // Refresh local state from updated cache
+      setState(() {
+        _notifications = _preloader.notifications?.where((n) => 
+          _showOnlyUnread ? !n.isRead : true
+        ).toList() ?? [];
+      });
+      
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('All notifications marked as read')),
@@ -107,7 +169,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (confirmed == true) {
       try {
         await _notificationService.deleteNotification(notification.id);
-        _loadNotifications();
+        
+        // Update cache by removing the notification
+        _preloader.removeNotificationFromCache(notification.id);
+        
+        // Refresh local state from updated cache
+        setState(() {
+          _notifications = _preloader.notifications?.where((n) => 
+            _showOnlyUnread ? !n.isRead : true
+          ).toList() ?? _notifications;
+        });
+        
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Notification deleted')),
@@ -191,7 +263,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: unreadCount > 0 
-                      ? const Color(0xFFE65100).withOpacity(0.1)
+                      ? const Color(0xFFE65100).withValues(alpha: 0.1)
                       : Colors.grey.shade200,
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -383,7 +455,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                 side: BorderSide(
                                   color: notification.isRead 
                                       ? Colors.grey.shade200
-                                      : _getNotificationColor(notification.message).withOpacity(0.3),
+                                      : _getNotificationColor(notification.message).withValues(alpha: 0.3),
                                   width: notification.isRead ? 1 : 2,
                                 ),
                               ),
@@ -398,7 +470,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                       Container(
                                         padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(
-                                          color: _getNotificationColor(notification.message).withOpacity(0.1),
+                                          color: _getNotificationColor(notification.message).withValues(alpha: 0.1),
                                           borderRadius: BorderRadius.circular(10),
                                         ),
                                         child: Icon(
