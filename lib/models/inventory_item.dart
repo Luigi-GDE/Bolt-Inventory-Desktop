@@ -8,6 +8,7 @@ class InventoryItem {
   final int lowStockThreshold;
   final String? locationId;
   final String? supplierId;
+  final String trackingType;
   final DateTime createdAt;
 
   // Additional fields for display
@@ -22,6 +23,7 @@ class InventoryItem {
     required this.lowStockThreshold,
     this.locationId,
     this.supplierId,
+    this.trackingType = 'location',
     required this.createdAt,
     this.locationName,
     this.supplierName,
@@ -37,6 +39,7 @@ class InventoryItem {
       lowStockThreshold: json['low_stock_threshold'] as int,
       locationId: json['location_id'] as String?,
       supplierId: json['supplier_id'] as String?,
+      trackingType: json['tracking_type'] as String? ?? 'location',
       createdAt: DateTime.parse(json['created_at'] as String),
       locationName: json['location_name'] as String?,
       supplierName: json['supplier_name'] as String?,
@@ -53,6 +56,7 @@ class InventoryItem {
       'low_stock_threshold': lowStockThreshold,
       'location_id': locationId,
       'supplier_id': supplierId,
+      'tracking_type': trackingType,
       'created_at': createdAt.toIso8601String(),
     };
   }
@@ -66,6 +70,7 @@ class InventoryItem {
       'low_stock_threshold': lowStockThreshold,
       'location_id': locationId,
       'supplier_id': supplierId,
+      'tracking_type': trackingType,
     };
   }
 
@@ -78,6 +83,7 @@ class InventoryItem {
     int? lowStockThreshold,
     String? locationId,
     String? supplierId,
+    String? trackingType,
     DateTime? createdAt,
     String? locationName,
     String? supplierName,
@@ -90,6 +96,7 @@ class InventoryItem {
       lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
       locationId: locationId ?? this.locationId,
       supplierId: supplierId ?? this.supplierId,
+      trackingType: trackingType ?? this.trackingType,
       createdAt: createdAt ?? this.createdAt,
       locationName: locationName ?? this.locationName,
       supplierName: supplierName ?? this.supplierName,

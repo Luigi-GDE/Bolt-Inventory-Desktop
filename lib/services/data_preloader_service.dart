@@ -6,64 +6,52 @@ import '../models/inventory_item.dart';
 import '../models/supplier.dart';
 import '../models/notification.dart';
 
-/// Singleton service for preloading and caching application data
-/// Provides efficient data management with background loading and real-time cache updates
 class DataPreloaderService extends ChangeNotifier {
   static final DataPreloaderService _instance = DataPreloaderService._internal();
   factory DataPreloaderService() => _instance;
   DataPreloaderService._internal();
 
-  // Service instances - using final for immutability
   final InventoryService _inventoryService = InventoryService();
   final SupplierService _supplierService = SupplierService();
   final NotificationService _notificationService = NotificationService();
 
-  // Cached data - private to ensure controlled access
   List<InventoryItem>? _inventoryItems;
   List<Supplier>? _suppliers;
   List<AppNotification>? _notifications;
   List<InventoryItem>? _lowStockItems;
 
-  // State management - atomic operations for thread safety
   bool _isLoadingInventory = false;
   bool _isLoadingSuppliers = false;
   bool _isLoadingNotifications = false;
 
-  // Error tracking for better debugging and user feedback
   String? _inventoryError;
   String? _suppliersError;
   String? _notificationsError;
 
-  // Immutable getters for cached data
-  List<InventoryItem>? get inventoryItems => _inventoryItems?.toList(); // Return copy for immutability
+  List<InventoryItem>? get inventoryItems => _inventoryItems?.toList();
   List<Supplier>? get suppliers => _suppliers?.toList();
   List<AppNotification>? get notifications => _notifications?.toList();
   List<InventoryItem>? get lowStockItems => _lowStockItems?.toList();
 
-  // Computed properties for loading states
   bool get isLoadingInventory => _isLoadingInventory;
   bool get isLoadingSuppliers => _isLoadingSuppliers;
   bool get isLoadingNotifications => _isLoadingNotifications;
   bool get isLoadingAny => _isLoadingInventory || _isLoadingSuppliers || _isLoadingNotifications;
 
-  // Error state getters
   String? get inventoryError => _inventoryError;
   String? get suppliersError => _suppliersError;
   String? get notificationsError => _notificationsError;
   bool get hasErrors => _inventoryError != null || _suppliersError != null || _notificationsError != null;
 
-  /// Preload all data on app startup with comprehensive error handling
-  /// Returns true if all data loaded successfully, false if any errors occurred
   Future<bool> preloadAllData() async {
     debugPrint('🚀 Starting comprehensive data preload...');
     
     try {
-      // Load all data in parallel for optimal performance
       final results = await Future.wait([
         _preloadInventoryData(),
         _preloadSupplierData(),
         _preloadNotificationData(),
-      ], eagerError: false); // Continue even if some fail
+      ], eagerError: false);
       
       final allSuccessful = results.every((success) => success);
       debugPrint(allSuccessful 
@@ -77,8 +65,6 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Preload inventory data with improved error handling
-  /// Returns true if successful, false if error occurred
   Future<bool> _preloadInventoryData() async {
     _isLoadingInventory = true;
     _inventoryError = null;
@@ -105,8 +91,6 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Preload supplier data with improved error handling
-  /// Returns true if successful, false if error occurred
   Future<bool> _preloadSupplierData() async {
     _isLoadingSuppliers = true;
     _suppliersError = null;
@@ -127,8 +111,6 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Preload notification data with improved error handling
-  /// Returns true if successful, false if error occurred
   Future<bool> _preloadNotificationData() async {
     _isLoadingNotifications = true;
     _notificationsError = null;
@@ -149,7 +131,6 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Refresh specific data type
   Future<void> refreshInventoryData() async {
     await _preloadInventoryData();
   }
@@ -162,13 +143,11 @@ class DataPreloaderService extends ChangeNotifier {
     await _preloadNotificationData();
   }
 
-  /// Force refresh all data
   Future<void> refreshAllData() async {
     debugPrint('🔄 Refreshing all data...');
     await preloadAllData();
   }
 
-  /// Clear all cached data
   void clearCache() {
     _inventoryItems = null;
     _suppliers = null;
@@ -181,28 +160,23 @@ class DataPreloaderService extends ChangeNotifier {
     debugPrint('🗑️ Cache cleared');
   }
 
-  /// Check if data is fresh (you can implement timestamp checking here)
   bool get isDataFresh {
     return _inventoryItems != null && _suppliers != null && _notifications != null;
   }
 
-  /// Update cache when inventory item is added
-  /// Validates item and maintains cache consistency
   void addInventoryItemToCache(InventoryItem item) {
     if (_inventoryItems == null) {
       debugPrint('⚠️ Cannot add to cache: inventory cache not initialized');
       return;
     }
     
-    // Prevent duplicates
     if (_inventoryItems!.any((existing) => existing.id == item.id)) {
       debugPrint('⚠️ Inventory item already exists in cache: ${item.itemName}');
       return;
     }
     
-    _inventoryItems!.insert(0, item); // Add to beginning for newest first
+    _inventoryItems!.insert(0, item);
     
-    // Update low stock cache if applicable
     if (_lowStockItems != null && item.isLowStock) {
       _lowStockItems!.insert(0, item);
     }
@@ -211,8 +185,6 @@ class DataPreloaderService extends ChangeNotifier {
     debugPrint('➕ Added inventory item to cache: ${item.itemName}');
   }
 
-  /// Update cache when inventory item is updated
-  /// Maintains consistency across all related caches
   void updateInventoryItemInCache(InventoryItem updatedItem) {
     if (_inventoryItems == null) {
       debugPrint('⚠️ Cannot update cache: inventory cache not initialized');
@@ -227,7 +199,6 @@ class DataPreloaderService extends ChangeNotifier {
     
     _inventoryItems![index] = updatedItem;
     
-    // Synchronize low stock cache
     if (_lowStockItems != null) {
       final lowStockIndex = _lowStockItems!.indexWhere((item) => item.id == updatedItem.id);
       
@@ -246,7 +217,6 @@ class DataPreloaderService extends ChangeNotifier {
     debugPrint('✏️ Updated inventory item in cache: ${updatedItem.itemName}');
   }
 
-  /// Update cache when inventory item is deleted
   void removeInventoryItemFromCache(String itemId) {
     if (_inventoryItems != null) {
       _inventoryItems!.removeWhere((item) => item.id == itemId);
@@ -256,16 +226,14 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Update cache when supplier is added
   void addSupplierToCache(Supplier supplier) {
     if (_suppliers != null) {
-      _suppliers!.insert(0, supplier); // Add to beginning for newest first
+      _suppliers!.insert(0, supplier);
       notifyListeners();
       debugPrint('➕ Added supplier to cache: ${supplier.name}');
     }
   }
 
-  /// Update cache when supplier is updated
   void updateSupplierInCache(Supplier updatedSupplier) {
     if (_suppliers != null) {
       final index = _suppliers!.indexWhere((supplier) => supplier.id == updatedSupplier.id);
@@ -277,7 +245,6 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Update cache when supplier is deleted
   void removeSupplierFromCache(String supplierId) {
     if (_suppliers != null) {
       _suppliers!.removeWhere((supplier) => supplier.id == supplierId);
@@ -286,16 +253,14 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Update cache when notification is added
   void addNotificationToCache(AppNotification notification) {
     if (_notifications != null) {
-      _notifications!.insert(0, notification); // Add to beginning for newest first
+      _notifications!.insert(0, notification);
       notifyListeners();
       debugPrint('➕ Added notification to cache');
     }
   }
 
-  /// Update cache when notification is marked as read
   void updateNotificationInCache(AppNotification updatedNotification) {
     if (_notifications != null) {
       final index = _notifications!.indexWhere((notif) => notif.id == updatedNotification.id);
@@ -307,7 +272,6 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
-  /// Update cache when notification is deleted
   void removeNotificationFromCache(String notificationId) {
     if (_notifications != null) {
       _notifications!.removeWhere((notif) => notif.id == notificationId);

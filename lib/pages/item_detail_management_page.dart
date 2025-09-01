@@ -173,11 +173,21 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: Colors.grey[50],
-      child: Column(
+    return Scaffold(
+      backgroundColor: Colors.grey[50],
+      appBar: AppBar(
+        title: Text(
+          'Manage Individual Items',
+          style: GoogleFonts.roboto(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: Column(
         children: [
-          // Header with controls
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(

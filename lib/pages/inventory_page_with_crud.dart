@@ -4,6 +4,7 @@ import '../models/inventory_item.dart';
 import '../models/supplier.dart';
 import '../models/location.dart';
 import '../services/inventory_service.dart';
+import '../pages/item_detail_management_page.dart';
 
 class InventoryPageWithCrud extends StatefulWidget {
   const InventoryPageWithCrud({super.key});
@@ -12,9 +13,10 @@ class InventoryPageWithCrud extends StatefulWidget {
   State<InventoryPageWithCrud> createState() => _InventoryPageWithCrudState();
 }
 
-class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
+class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with TickerProviderStateMixin {
   final InventoryService _inventoryService = InventoryService();
   final TextEditingController _searchController = TextEditingController();
+  late TabController _tabController;
   
   List<InventoryItem> _inventoryItems = [];
   List<InventoryItem> _filteredItems = [];
@@ -33,6 +35,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
     _loadData();
     _searchController.addListener(_filterItems);
   }
@@ -40,6 +43,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
   @override
   void dispose() {
     _searchController.dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -90,22 +94,43 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
   }
 
   Future<void> _showAddInventoryDialog() async {
-    await showDialog(
+    // First show tracking type selection dialog
+    final trackingType = await showDialog<String>(
       context: context,
-      builder: (context) => AddEditInventoryDialog(
-        suppliers: _suppliers,
-        locations: _locations,
-        inventoryService: _inventoryService,
-        onSave: () {
-          _loadData();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Inventory item added successfully')),
-            );
-          }
-        },
-      ),
+      builder: (context) => const TrackingTypeSelectionDialog(),
     );
+    
+    if (trackingType != null && mounted) {
+      // Show the appropriate dialog based on tracking type
+      if (trackingType == 'location') {
+        await showDialog(
+          context: context,
+          builder: (context) => AddEditInventoryDialog(
+            suppliers: _suppliers,
+            locations: _locations,
+            inventoryService: _inventoryService,
+            trackingType: trackingType,
+            onSave: () {
+              _loadData();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Inventory item added successfully')),
+                );
+              }
+            },
+          ),
+        );
+      } else if (trackingType == 'per_item' && mounted) {
+        // Navigate to individual items management page for per-item tracking
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => ItemDetailManagementPage(
+              onInventoryChanged: _loadData,
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showEditInventoryDialog(InventoryItem item) async {
@@ -165,6 +190,17 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
         }
       }
     }
+  }
+
+  Future<void> _navigateToItemManagement(InventoryItem item) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => ItemDetailManagementPage(
+          parentInventory: item,
+          onInventoryChanged: _loadData,
+        ),
+      ),
+    );
   }
 
   Widget _buildCompactStat({
@@ -673,14 +709,10 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: item.isLowStock 
-            ? Border.all(color: const Color(0xFFE65100), width: 2)
-            : Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: item.isLowStock 
-                ? const Color(0xFFE65100).withValues(alpha: 0.1)
-                : Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -693,208 +725,288 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
           borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                // Header with stock status
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        item.itemName,
-                        style: GoogleFonts.roboto(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey.shade800,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (item.isLowStock)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE65100),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.warning_rounded,
-                              color: Colors.white,
-                              size: 12,
+                    // Header with stock status
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.itemName,
+                            style: GoogleFonts.roboto(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey.shade800,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              "LOW",
-                              style: GoogleFonts.roboto(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (item.isLowStock)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFA726).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFFFA726).withValues(alpha: 0.4),
+                                width: 1,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                
-                // Inventory number
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    item.inventoryNumber,
-                    style: GoogleFonts.robotoMono(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                
-                // Stock level without progress bar
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: item.isLowStock 
-                        ? const Color(0xFFE65100).withValues(alpha: 0.1)
-                        : Colors.grey.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.inventory_2_outlined,
-                        size: 16,
-                        color: item.isLowStock 
-                            ? const Color(0xFFE65100)
-                            : Colors.grey.shade600,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "${item.quantity} units in stock",
-                              style: GoogleFonts.roboto(
-                                fontWeight: FontWeight.w600,
-                                color: item.isLowStock 
-                                    ? const Color(0xFFE65100)
-                                    : Colors.grey.shade800,
-                              ),
-                            ),
-                            if (item.isLowStock)
-                              Text(
-                                "Below threshold of ${item.lowStockThreshold}",
-                                style: GoogleFonts.roboto(
-                                  fontSize: 12,
-                                  color: const Color(0xFFE65100),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.warning_rounded,
+                                  color: const Color(0xFFFFA726),
+                                  size: 12,
                                 ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  "LOW",
+                                  style: GoogleFonts.roboto(
+                                    color: const Color(0xFFFFA726),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    
+                    // Inventory number with tracking type indicator
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            item.inventoryNumber,
+                            style: GoogleFonts.robotoMono(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (item.trackingType == 'per_item')
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFA726).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: const Color(0xFFFFA726).withValues(alpha: 0.4),
+                                width: 1,
                               ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                
-                // Supplier and Location
-                if (item.supplierName != null) ...[
-                  Row(
-                    children: [
-                      Icon(Icons.business_outlined, size: 14, color: Colors.grey.shade500),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          item.supplierName!,
-                          style: GoogleFonts.roboto(
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.qr_code,
+                                  size: 10,
+                                  color: const Color(0xFFFFA726),
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'QR',
+                                  style: GoogleFonts.roboto(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: const Color(0xFFFFA726),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    
+                    // Stock level without progress bar
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                
-                if (item.locationName != null) ...[
-                  Row(
-                    children: [
-                      Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade500),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          item.locationName!,
-                          style: GoogleFonts.roboto(
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                
-                const Spacer(),
-                
-                // Three-dot menu for actions
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      _showEditInventoryDialog(item);
-                    } else if (value == 'delete') {
-                      _deleteInventoryItem(item);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem<String>(
-                      value: 'edit',
                       child: Row(
                         children: [
                           Icon(
-                            Icons.edit_rounded, 
-                            size: 16, 
-                            color: Theme.of(context).colorScheme.primary,
+                            Icons.inventory_2_outlined,
+                            size: 16,
+                            color: Colors.grey.shade600,
                           ),
                           const SizedBox(width: 8),
-                          const Text('Edit Item'),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "${item.quantity} units in stock",
+                                  style: GoogleFonts.roboto(
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey.shade800,
+                                  ),
+                                ),
+                                if (item.isLowStock)
+                                  Text(
+                                    "Below threshold of ${item.lowStockThreshold}",
+                                    style: GoogleFonts.roboto(
+                                      fontSize: 12,
+                                      color: const Color(0xFFFFA726),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    PopupMenuItem<String>(
-                      value: 'delete',
-                      child: Row(
+                    const SizedBox(height: 12),
+                    
+                    // Supplier and Location
+                    if (item.supplierName != null) ...[
+                      Row(
                         children: [
-                          const Icon(Icons.delete_rounded, size: 16, color: Color(0xFFE65100)),
-                          const SizedBox(width: 8),
-                          const Text('Delete Item'),
+                          Icon(Icons.business_outlined, size: 14, color: Colors.grey.shade500),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              item.supplierName!,
+                              style: GoogleFonts.roboto(
+                                fontSize: 11,
+                                color: Colors.grey.shade600,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                    ],
+                    
+                    if (item.locationName != null) ...[
+                      Row(
+                        children: [
+                          Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade500),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              item.locationName!,
+                              style: GoogleFonts.roboto(
+                                fontSize: 11,
+                                color: Colors.grey.shade600,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    
+                    // Add some space at the bottom to avoid overlap with the menu
+                    const SizedBox(height: 40),
                   ],
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.more_vert,
-                      size: 16,
-                      color: Colors.grey.shade600,
-                    ),
+                ),
+                
+                // Bottom action buttons - Manage Items (left) and Three-dot menu (right)
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // Manage Items button for per_item tracking (left side)
+                      if (item.trackingType == 'per_item')
+                        ElevatedButton.icon(
+                          onPressed: () => _navigateToItemManagement(item),
+                          icon: Icon(
+                            Icons.qr_code, 
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                          label: Text(
+                            'Manage',
+                            style: GoogleFonts.roboto(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Theme.of(context).colorScheme.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                            minimumSize: const Size(0, 32),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(), // Empty space when no manage button
+                      
+                      // Three-dot menu (right side)
+                      PopupMenuButton<String>(
+                        onSelected: (value) {
+                          if (value == 'edit') {
+                            _showEditInventoryDialog(item);
+                          } else if (value == 'delete') {
+                            _deleteInventoryItem(item);
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem<String>(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.edit_rounded, 
+                                  size: 16, 
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text('Edit Item'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.delete_rounded, size: 16, color: Color(0xFFE65100)),
+                                const SizedBox(width: 8),
+                                const Text('Delete Item'),
+                              ],
+                            ),
+                          ),
+                        ],
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.more_vert,
+                            size: 16,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -917,7 +1029,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(12),
                 topRight: Radius.circular(12),
@@ -976,7 +1088,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
                   ),
                 ),
                 SizedBox(
-                  width: 100,
+                  width: 150,
                   child: Text(
                     "Actions",
                     style: GoogleFonts.roboto(
@@ -1006,7 +1118,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
                       ),
                     ),
                     color: item.isLowStock 
-                        ? const Color(0xFFE65100).withOpacity(0.05)
+                        ? const Color(0xFFE65100).withValues(alpha: 0.05)
                         : null,
                   ),
                   child: Row(
@@ -1102,10 +1214,31 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
                         ),
                       ),
                       SizedBox(
-                        width: 100,
+                        width: 150,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
+                            if (item.trackingType == 'per_item')
+                              Tooltip(
+                                message: "Manage Items",
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: IconButton(
+                                    onPressed: () => _navigateToItemManagement(item),
+                                    icon: const Icon(Icons.qr_code_rounded, size: 18),
+                                    color: Theme.of(context).colorScheme.primary,
+                                    padding: const EdgeInsets.all(8),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 36,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (item.trackingType == 'per_item') const SizedBox(width: 8),
                             Tooltip(
                               message: "Edit Item",
                               child: Container(
@@ -1212,9 +1345,50 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> {
               ),
             ),
           
-          // Inventory content
+          // Tab Bar
+          Container(
+            color: Colors.white,
+            child: TabBar(
+              controller: _tabController,
+              labelColor: Theme.of(context).colorScheme.primary,
+              unselectedLabelColor: Colors.grey.shade600,
+              indicatorColor: Theme.of(context).colorScheme.primary,
+              dividerColor: Colors.transparent,
+              labelStyle: GoogleFonts.roboto(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+              unselectedLabelStyle: GoogleFonts.roboto(
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
+              ),
+              tabs: const [
+                Tab(
+                  icon: Icon(Icons.inventory_2),
+                  text: "Stock Overview",
+                ),
+                Tab(
+                  icon: Icon(Icons.qr_code_scanner),
+                  text: "Individual Items",
+                ),
+              ],
+            ),
+          ),
+          
+          // Tab Content
           Expanded(
-            child: _buildInventoryPage(),
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                // Stock Overview Tab
+                _buildInventoryPage(),
+                
+                // Individual Items Tab
+                ItemDetailManagementPage(
+                  onInventoryChanged: _loadData,
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1229,6 +1403,7 @@ class AddEditInventoryDialog extends StatefulWidget {
   final List<Location> locations;
   final InventoryService inventoryService;
   final VoidCallback onSave;
+  final String? trackingType;
 
   const AddEditInventoryDialog({
     super.key,
@@ -1237,6 +1412,7 @@ class AddEditInventoryDialog extends StatefulWidget {
     required this.locations,
     required this.inventoryService,
     required this.onSave,
+    this.trackingType,
   });
 
   @override
@@ -1288,6 +1464,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
             lowStockThreshold: int.parse(_lowStockController.text),
             locationId: _selectedLocationId,
             supplierId: _selectedSupplierId,
+            trackingType: widget.trackingType ?? 'location',
           );
         } else {
           // Update existing item
@@ -1299,6 +1476,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
             lowStockThreshold: int.parse(_lowStockController.text),
             locationId: _selectedLocationId,
             supplierId: _selectedSupplierId,
+            // Don't update tracking type on existing items
           );
         }
         
@@ -1685,6 +1863,183 @@ class _FilterDialogState extends State<FilterDialog> {
             foregroundColor: Colors.white,
           ),
           child: const Text('Apply Filters'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dialog for selecting the tracking type when adding new inventory
+class TrackingTypeSelectionDialog extends StatelessWidget {
+  const TrackingTypeSelectionDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      title: Row(
+        children: [
+          Icon(
+            Icons.inventory_2_outlined,
+            color: Theme.of(context).colorScheme.primary,
+            size: 24,
+          ),
+          const SizedBox(width: 12),
+          Text(
+            'How do you want to track this item?',
+            style: GoogleFonts.roboto(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: const Color(0xFF0D47A1),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Choose the tracking method that best fits your needs:',
+              style: GoogleFonts.roboto(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 20),
+            
+            // Bulk Location Storage Option
+            InkWell(
+              onTap: () => Navigator.of(context).pop('location'),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.location_on_outlined,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Bulk Location Storage',
+                            style: GoogleFonts.roboto(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Track items by quantity in specific locations. Best for bulk inventory like screws, cables, etc.',
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_ios,
+                      size: 16,
+                      color: Colors.grey.shade400,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            
+            const SizedBox(height: 12),
+            
+            // Individual QR Items Option
+            InkWell(
+              onTap: () => Navigator.of(context).pop('per_item'),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFA726).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.qr_code,
+                        color: Color(0xFFFFA726),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Individual QR Items',
+                            style: GoogleFonts.roboto(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Track each item individually with unique QR codes. Best for valuable items like laptops, tools, etc.',
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_ios,
+                      size: 16,
+                      color: Colors.grey.shade400,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Cancel',
+            style: GoogleFonts.roboto(
+              color: Colors.grey.shade600,
+            ),
+          ),
         ),
       ],
     );

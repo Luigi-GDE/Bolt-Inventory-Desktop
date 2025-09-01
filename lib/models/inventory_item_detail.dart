@@ -1,5 +1,3 @@
-/// Individual inventory item model for per-item tracking
-/// Represents a single physical item that can be scanned via QR codes
 class InventoryItemDetail {
   final String id;
   final String inventoryId;
@@ -9,7 +7,6 @@ class InventoryItemDetail {
   final ItemStatus status;
   final DateTime createdAt;
 
-  // Related inventory information (from joins)
   final String? itemName;
   final String? inventoryNumber;
 
@@ -85,63 +82,79 @@ class InventoryItemDetail {
     );
   }
 
-  /// Check if this item has a scannable identifier
   bool get isScannable => qrCode != null || barcode != null;
 
-  /// Get the primary scannable identifier
   String? get primaryIdentifier => qrCode ?? barcode ?? serialNumber;
 
-  /// Get display name for the item
   String get displayName => itemName ?? 'Item $inventoryNumber';
 }
 
-/// Enum for inventory item status
 enum ItemStatus {
-  inStock('in_stock'),
-  reserved('reserved'),
-  shipped('shipped'),
-  damaged('damaged'),
-  lost('lost');
+  inStock,
+  outOfStock, 
+  reserved,
+  damaged,
+  maintenance;
 
-  const ItemStatus(this.value);
-  final String value;
-
-  static ItemStatus fromString(String value) {
-    return ItemStatus.values.firstWhere(
-      (status) => status.value == value,
-      orElse: () => ItemStatus.inStock,
-    );
+  String get value {
+    switch (this) {
+      case ItemStatus.inStock:
+        return 'inStock';
+      case ItemStatus.outOfStock:
+        return 'outOfStock';
+      case ItemStatus.reserved:
+        return 'reserved';
+      case ItemStatus.damaged:
+        return 'damaged';
+      case ItemStatus.maintenance:
+        return 'maintenance';
+    }
   }
 
-  /// User-friendly display name
   String get displayName {
     switch (this) {
       case ItemStatus.inStock:
         return 'In Stock';
+      case ItemStatus.outOfStock:
+        return 'Out of Stock';
       case ItemStatus.reserved:
         return 'Reserved';
-      case ItemStatus.shipped:
-        return 'Shipped';
       case ItemStatus.damaged:
         return 'Damaged';
-      case ItemStatus.lost:
-        return 'Lost';
+      case ItemStatus.maintenance:
+        return 'Maintenance';
     }
   }
 
-  /// Color for UI display
   String get colorHex {
     switch (this) {
       case ItemStatus.inStock:
-        return '#4CAF50'; // Green
+        return '#4CAF50';
+      case ItemStatus.outOfStock:
+        return '#F44336';
       case ItemStatus.reserved:
-        return '#FF9800'; // Orange
-      case ItemStatus.shipped:
-        return '#2196F3'; // Blue
+        return '#FF9800';
       case ItemStatus.damaged:
-        return '#F44336'; // Red
-      case ItemStatus.lost:
-        return '#9E9E9E'; // Grey
+        return '#9E9E9E';
+      case ItemStatus.maintenance:
+        return '#2196F3';
+    }
+  }
+
+  static ItemStatus fromString(String value) {
+    switch (value) {
+      case 'inStock':
+        return ItemStatus.inStock;
+      case 'outOfStock':
+        return ItemStatus.outOfStock;
+      case 'reserved':
+        return ItemStatus.reserved;
+      case 'damaged':
+        return ItemStatus.damaged;
+      case 'maintenance':
+        return ItemStatus.maintenance;
+      default:
+        return ItemStatus.inStock;
     }
   }
 }

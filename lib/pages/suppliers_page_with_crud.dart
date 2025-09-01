@@ -35,15 +35,13 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
   }
 
   Future<void> _loadSuppliers() async {
-    // First, try to use preloaded data
     final preloadedSuppliers = _preloader.suppliers;
     
     if (preloadedSuppliers != null) {
-      // Use preloaded data immediately - no loading required!
       setState(() {
         _suppliers = preloadedSuppliers;
         _filteredSuppliers = preloadedSuppliers;
-        _isLoading = false; // Explicitly set to false since we have data
+        _isLoading = false;
       });
       
       debugPrint('✅ Using preloaded suppliers data: ${_suppliers.length} suppliers');
@@ -52,7 +50,6 @@ class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
     
     debugPrint('⏳ Preloaded suppliers data not available, loading manually...');
     
-    // Fallback: load data manually if preloading failed or isn't ready
     if (mounted) {
       setState(() {
         _isLoading = true;

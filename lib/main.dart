@@ -1,12 +1,3 @@
-/// Bolt Inventory Desktop Application
-/// A professional desktop inventory management system built with Flutter
-/// 
-/// Features:
-/// - Real-time inventory tracking
-/// - Supplier management
-/// - Low stock notifications
-/// - Efficient data preloading and caching
-/// - Modern Material Design 3 interface
 library;
 
 import 'package:flutter/material.dart';
@@ -19,30 +10,24 @@ import 'pages/suppliers_page_with_crud.dart';
 import 'pages/notifications_page.dart';
 import 'pages/inventory_page_with_crud.dart';
 
-/// Application entry point with comprehensive initialization
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
   try {
-    // Initialize Supabase connection
     await SupabaseConfig.initialize();
     debugPrint('✅ Supabase initialized successfully');
     
-    // Configure desktop window properties
     _configureDesktopWindow();
     
-    // Start background data preloading (non-blocking)
     _initializeDataPreloading();
     
   } catch (e) {
     debugPrint('❌ Initialization error: $e');
-    // Continue app startup even if some initialization fails
   }
   
   runApp(const BoltDesktopApp());
 }
 
-/// Configure desktop window size and properties
 void _configureDesktopWindow() {
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     setWindowMinSize(const Size(1200, 800));
@@ -50,7 +35,6 @@ void _configureDesktopWindow() {
   }
 }
 
-/// Initialize background data preloading with error handling
 void _initializeDataPreloading() {
   DataPreloaderService().preloadAllData().then((success) {
     debugPrint(success 
@@ -58,11 +42,9 @@ void _initializeDataPreloading() {
         : '⚠️ Background data preloading completed with warnings');
   }).catchError((error) {
     debugPrint('❌ Data preload error: $error');
-    // Error is logged but doesn't prevent app startup
   });
 }
 
-/// Main application widget with professional theming
 class BoltDesktopApp extends StatelessWidget {
   const BoltDesktopApp({super.key});
 
@@ -76,17 +58,16 @@ class BoltDesktopApp extends StatelessWidget {
     );
   }
 
-  /// Build comprehensive app theme with Material Design 3
   ThemeData _buildAppTheme() {
     return ThemeData(
       scaffoldBackgroundColor: Colors.white,
       colorScheme: const ColorScheme.light(
-        primary: Color(0xFF4DB6AC), // Professional teal
-        secondary: Color(0xFFFFA726), // Accent orange
+        primary: Color(0xFF4DB6AC),
+        secondary: Color(0xFFFFA726),
         surface: Colors.white,
         onPrimary: Colors.white,
-        onSurface: Color(0xFF0D47A1), // Dark blue for text
-        outline: Color(0xFFE0E0E0), // Light grey for borders
+        onSurface: Color(0xFF0D47A1),
+        outline: Color(0xFFE0E0E0),
       ),
       cardTheme: _buildCardTheme(),
       inputDecorationTheme: _buildInputTheme(),
@@ -95,7 +76,6 @@ class BoltDesktopApp extends StatelessWidget {
     );
   }
 
-  /// Card theme configuration
   CardThemeData _buildCardTheme() {
     return const CardThemeData(
       elevation: 2,
@@ -106,7 +86,6 @@ class BoltDesktopApp extends StatelessWidget {
     );
   }
 
-  /// Input decoration theme
   InputDecorationTheme _buildInputTheme() {
     return InputDecorationTheme(
       border: OutlineInputBorder(
@@ -124,7 +103,6 @@ class BoltDesktopApp extends StatelessWidget {
     );
   }
 
-  /// Text theme using Google Fonts
   TextTheme _buildTextTheme() {
     return GoogleFonts.robotoTextTheme().copyWith(
       titleLarge: GoogleFonts.roboto(
@@ -137,7 +115,6 @@ class BoltDesktopApp extends StatelessWidget {
     );
   }
 
-  /// Elevated button theme
   ElevatedButtonThemeData _buildButtonTheme() {
     return ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -150,7 +127,6 @@ class BoltDesktopApp extends StatelessWidget {
   }
 }
 
-/// Professional desktop login screen with validation
 class DesktopLoginScreen extends StatefulWidget {
   const DesktopLoginScreen({super.key});
 
@@ -172,14 +148,12 @@ class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
     super.dispose();
   }
 
-  /// Handle login with validation
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
     
     setState(() => _isLoading = true);
     
     try {
-      // Simulate authentication delay
       await Future.delayed(const Duration(milliseconds: 500));
       
       if (mounted) {
@@ -310,7 +284,6 @@ class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
   }
 }
 
-// Desktop Home with Sidebar Navigation
 class BoltDesktopHome extends StatefulWidget {
   const BoltDesktopHome({super.key});
 
@@ -319,7 +292,7 @@ class BoltDesktopHome extends StatefulWidget {
 }
 
 class _BoltDesktopHomeState extends State<BoltDesktopHome> {
-  int _selectedIndex = 0; // Start with Home (index 0)
+  int _selectedIndex = 0;
 
   final List<Widget> _pages = const [
     DesktopHomePage(),
@@ -338,7 +311,6 @@ class _BoltDesktopHomeState extends State<BoltDesktopHome> {
       });
     } catch (e) {
       debugPrint('Navigation error: $e');
-      // Fallback to home page
       setState(() {
         _selectedIndex = 0;
       });
@@ -350,10 +322,8 @@ class _BoltDesktopHomeState extends State<BoltDesktopHome> {
     return Scaffold(
       body: Row(
         children: [
-          // Responsive Sidebar with proper constraints
           LayoutBuilder(
             builder: (context, constraints) {
-              // Make sidebar responsive based on screen width
               double sidebarWidth = constraints.maxWidth < 1000 ? 200 : 220;
               return Container(
                 width: sidebarWidth,
@@ -450,7 +420,7 @@ class _BoltDesktopHomeState extends State<BoltDesktopHome> {
                         ElevatedButton(
                           onPressed: () {
                             setState(() {
-                              _selectedIndex = 0; // Go back to home
+                              _selectedIndex = 0;
                             });
                           },
                           child: const Text('Go to Home'),
@@ -468,7 +438,6 @@ class _BoltDesktopHomeState extends State<BoltDesktopHome> {
   }
 }
 
-// Sidebar Item Widget
 class SidebarItem extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -521,7 +490,6 @@ class SidebarItem extends StatelessWidget {
   }
 }
 
-// Desktop Home Page
 class DesktopHomePage extends StatelessWidget {
   const DesktopHomePage({super.key});
 
@@ -530,7 +498,6 @@ class DesktopHomePage extends StatelessWidget {
     return SingleChildScrollView(
       child: Column(
         children: [
-          // Hero Section with Logo and Welcome
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 40),
@@ -546,7 +513,6 @@ class DesktopHomePage extends StatelessWidget {
             ),
             child: Column(
               children: [
-                // Logo
                 Container(
                   width: 120,
                   height: 120,
@@ -604,7 +570,6 @@ class DesktopHomePage extends StatelessWidget {
             ),
           ),
           
-          // Quick Stats Cards with Real Data
           Padding(
             padding: const EdgeInsets.all(40),
             child: Column(
@@ -620,7 +585,6 @@ class DesktopHomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 
-                // Real-time stats using preloader
                 ListenableBuilder(
                   listenable: DataPreloaderService(),
                   builder: (context, child) {
@@ -665,7 +629,7 @@ class DesktopHomePage extends StatelessWidget {
                         Expanded(
                           child: ModernStatsCard(
                             title: "Total Value",
-                            value: isLoading ? "..." : "\$${inventory.fold(0, (sum, item) => sum + (item.quantity * 10)).toStringAsFixed(0)}", // Estimated value
+                            value: isLoading ? "..." : "\$${inventory.fold(0, (sum, item) => sum + (item.quantity * 10)).toStringAsFixed(0)}",
                             icon: Icons.attach_money,
                             color: const Color(0xFF42A5F5),
                             trend: "Estimated",
@@ -677,7 +641,6 @@ class DesktopHomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 40),
                 
-                // Quick Actions
                 Text(
                   "Quick Actions",
                   style: GoogleFonts.roboto(
@@ -696,7 +659,6 @@ class DesktopHomePage extends StatelessWidget {
                         icon: Icons.add_box,
                         color: Theme.of(context).colorScheme.primary,
                         onTap: () {
-                          // Navigate to inventory page and trigger add dialog
                           Navigator.of(context).pushReplacement(
                             MaterialPageRoute(
                               builder: (context) => const BoltDesktopHome(),
@@ -713,7 +675,6 @@ class DesktopHomePage extends StatelessWidget {
                         icon: Icons.assessment,
                         color: const Color(0xFF66BB6A),
                         onTap: () {
-                          // Generate reports functionality - show placeholder dialog
                           showDialog(
                             context: context,
                             builder: (context) => AlertDialog(
@@ -741,7 +702,6 @@ class DesktopHomePage extends StatelessWidget {
   }
 }
 
-// Modern Stats Card Widget
 class ModernStatsCard extends StatelessWidget {
   final String title;
   final String value;
@@ -831,7 +791,6 @@ class ModernStatsCard extends StatelessWidget {
   }
 }
 
-// Modern Action Card Widget
 class ModernActionCard extends StatelessWidget {
   final String title;
   final String description;
@@ -925,7 +884,6 @@ class ModernActionCard extends StatelessWidget {
   }
 }
 
-// Home Card Widget
 class HomeCard extends StatelessWidget {
   final String title;
   final IconData icon;
@@ -965,7 +923,6 @@ class HomeCard extends StatelessWidget {
   }
 }
 
-// Shipments Page
 class DesktopShipmentsPage extends StatelessWidget {
   const DesktopShipmentsPage({super.key});
 
@@ -995,7 +952,6 @@ class DesktopShipmentsPage extends StatelessWidget {
   }
 }
 
-// Stock Overview Page
 class DesktopStockOverviewPage extends StatelessWidget {
   const DesktopStockOverviewPage({super.key});
 
@@ -1048,7 +1004,6 @@ class DesktopStockOverviewPage extends StatelessWidget {
   }
 }
 
-// Suppliers Page
 class DesktopSuppliersPage extends StatelessWidget {
   const DesktopSuppliersPage({super.key});
 
@@ -1101,7 +1056,6 @@ class DesktopSuppliersPage extends StatelessWidget {
   }
 }
 
-// Reports Page
 class DesktopReportsPage extends StatelessWidget {
   const DesktopReportsPage({super.key});
 
@@ -1154,7 +1108,6 @@ class DesktopReportsPage extends StatelessWidget {
   }
 }
 
-// Settings Page
 class DesktopSettingsPage extends StatelessWidget {
   const DesktopSettingsPage({super.key});
 
@@ -1237,7 +1190,6 @@ class DesktopSettingsPage extends StatelessWidget {
   }
 }
 
-// Setting Switch Widget
 class SettingSwitch extends StatefulWidget {
   final String title;
 
