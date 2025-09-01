@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'dart:io';
 import 'package:window_size/window_size.dart';
 import 'config/supabase_config.dart';
-import 'services/data_preloader_service.dart';
 import 'pages/suppliers_page_with_crud.dart';
 import 'pages/notifications_page.dart';
 import 'pages/inventory_page_with_crud.dart';
@@ -19,8 +18,6 @@ Future<void> main() async {
     
     _configureDesktopWindow();
     
-    _initializeDataPreloading();
-    
   } catch (e) {
     debugPrint('❌ Initialization error: $e');
   }
@@ -33,16 +30,6 @@ void _configureDesktopWindow() {
     setWindowMinSize(const Size(1200, 800));
     debugPrint('🖥️ Desktop window configured');
   }
-}
-
-void _initializeDataPreloading() {
-  DataPreloaderService().preloadAllData().then((success) {
-    debugPrint(success 
-        ? '🚀 Background data preloading completed successfully'
-        : '⚠️ Background data preloading completed with warnings');
-  }).catchError((error) {
-    debugPrint('❌ Data preload error: $error');
-  });
 }
 
 class BoltDesktopApp extends StatelessWidget {
@@ -586,50 +573,44 @@ class DesktopHomePage extends StatelessWidget {
                 const SizedBox(height: 24),
                 
                 ListenableBuilder(
-                  listenable: DataPreloaderService(),
+                  listenable: ValueNotifier(0),
                   builder: (context, child) {
-                    final preloader = DataPreloaderService();
-                    final inventory = preloader.inventoryItems ?? [];
-                    final suppliers = preloader.suppliers ?? [];
-                    final lowStock = preloader.lowStockItems ?? [];
-                    final isLoading = preloader.isLoadingAny;
-                    
                     return Row(
                       children: [
                         Expanded(
                           child: ModernStatsCard(
                             title: "Total Items",
-                            value: isLoading ? "..." : "${inventory.length}",
+                            value: "Loading...",
                             icon: Icons.inventory_2,
                             color: Theme.of(context).colorScheme.primary,
-                            trend: isLoading ? "Loading..." : "+${inventory.where((i) => i.createdAt.isAfter(DateTime.now().subtract(const Duration(days: 30)))).length} this month",
+                            trend: "View inventory for details",
                           ),
                         ),
                         const SizedBox(width: 20),
                         Expanded(
                           child: ModernStatsCard(
                             title: "Low Stock",
-                            value: isLoading ? "..." : "${lowStock.length}",
+                            value: "Loading...",
                             icon: Icons.warning_amber,
                             color: Theme.of(context).colorScheme.secondary,
-                            trend: lowStock.isEmpty ? "All good!" : "Needs attention",
+                            trend: "Check inventory",
                           ),
                         ),
                         const SizedBox(width: 20),
                         Expanded(
                           child: ModernStatsCard(
                             title: "Suppliers",
-                            value: isLoading ? "..." : "${suppliers.length}",
+                            value: "Loading...",
                             icon: Icons.people,
                             color: const Color(0xFF66BB6A),
-                            trend: isLoading ? "Loading..." : "+${suppliers.where((s) => s.createdAt.isAfter(DateTime.now().subtract(const Duration(days: 30)))).length} new",
+                            trend: "View suppliers",
                           ),
                         ),
                         const SizedBox(width: 20),
                         Expanded(
                           child: ModernStatsCard(
                             title: "Total Value",
-                            value: isLoading ? "..." : "\$${inventory.fold(0, (sum, item) => sum + (item.quantity * 10)).toStringAsFixed(0)}",
+                            value: "Loading...",
                             icon: Icons.attach_money,
                             color: const Color(0xFF42A5F5),
                             trend: "Estimated",

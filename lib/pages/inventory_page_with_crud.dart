@@ -5,6 +5,7 @@ import '../models/supplier.dart';
 import '../models/location.dart';
 import '../services/inventory_service.dart';
 import '../pages/item_detail_management_page.dart';
+import '../widgets/inventory_skeleton.dart';
 
 class InventoryPageWithCrud extends StatefulWidget {
   const InventoryPageWithCrud({super.key});
@@ -16,38 +17,150 @@ class InventoryPageWithCrud extends StatefulWidget {
 class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with TickerProviderStateMixin {
   final InventoryService _inventoryService = InventoryService();
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   late TabController _tabController;
   
   List<InventoryItem> _inventoryItems = [];
-  List<InventoryItem> _filteredItems = [];
+  List<InventoryItem> _cachedItems = [];
   List<Supplier> _suppliers = [];
   List<Location> _locations = [];
   
   bool _isLoading = false;
+  bool _isInitialLoading = true; // Track if this is the very first load
+  bool _isLoadingMore = false;
+  bool _hasMoreItems = true;
   String? _errorMessage;
+  int _currentPage = 0;
+  static const int _pageSize = 20;
+  
+  // Cache management
+  DateTime? _lastCacheUpdate;
+  String? _lastSearchTerm;
+  double _savedScrollPosition = 0.0;
+  static const Duration _cacheExpiry = Duration(minutes: 5);
   
   // Filter states
   bool _showLowStockOnly = false;
   String? _selectedSupplierFilter;
   String? _selectedLocationFilter;
-  bool _isCardView = true; // Toggle between card and table view
+  bool _isCardView = true;
+  
+  // Individual Items tab filter
+  InventoryItem? _selectedInventoryForDetails;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _loadData();
-    _searchController.addListener(_filterItems);
+    _tabController.addListener(_onTabChanged);
+    _loadInitialData();
+    _searchController.addListener(_onSearchChanged);
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onTabChanged() {
+    // Clear the selected inventory when switching back to Stock Overview tab
+    if (_tabController.index == 0 && _selectedInventoryForDetails != null) {
+      setState(() {
+        _selectedInventoryForDetails = null;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _saveScrollPosition();
     _searchController.dispose();
+    _scrollController.dispose();
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadData() async {
+  bool get _isCacheValid {
+    return _lastCacheUpdate != null && 
+           DateTime.now().difference(_lastCacheUpdate!) < _cacheExpiry &&
+           _lastSearchTerm == (_searchController.text.trim().isEmpty ? null : _searchController.text.trim());
+  }
+
+  void _saveScrollPosition() {
+    if (_scrollController.hasClients) {
+      _savedScrollPosition = _scrollController.offset;
+    }
+  }
+
+  void _restoreScrollPosition() {
+    if (_scrollController.hasClients && _savedScrollPosition > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _savedScrollPosition,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+          );
+        }
+      });
+    }
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
+      _loadMoreItems();
+    }
+  }
+
+  void _onSearchChanged() {
+    final newSearchTerm = _searchController.text.trim().isEmpty ? null : _searchController.text.trim();
+    if (_lastSearchTerm != newSearchTerm) {
+      _clearCacheAndReload();
+    }
+  }
+
+  void _clearCacheAndReload() {
+    setState(() {
+      _cachedItems.clear();
+      _lastCacheUpdate = null;
+      _savedScrollPosition = 0.0;
+      _isInitialLoading = true; // Reset to show skeleton for fresh loads
+    });
+    _resetPagination();
+    _loadInitialData(forceRefresh: true);
+  }
+
+  void _switchToIndividualItemsTab(InventoryItem item) {
+    setState(() {
+      _selectedInventoryForDetails = item;
+    });
+    _tabController.animateTo(1); // Switch to Individual Items tab (index 1)
+  }
+
+  void _resetPagination() {
+    setState(() {
+      _currentPage = 0;
+      _inventoryItems.clear();
+      _hasMoreItems = true;
+    });
+  }
+
+  Future<void> _loadInitialData({bool forceRefresh = false}) async {
+    // Use cache if valid and not forcing refresh
+    if (!forceRefresh && _isCacheValid && _cachedItems.isNotEmpty) {
+      debugPrint('📦 Using cached inventory data (${_cachedItems.length} items)');
+      setState(() {
+        _inventoryItems = List.from(_cachedItems);
+        _isLoading = false;
+        _isInitialLoading = false;
+      });
+      
+      // Load suppliers and locations if not loaded
+      if (_suppliers.isEmpty || _locations.isEmpty) {
+        _loadSupportingData();
+      }
+      
+      _restoreScrollPosition();
+      return;
+    }
+
+    debugPrint('🔄 Loading fresh inventory data...');
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -55,42 +168,95 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
 
     try {
       final results = await Future.wait([
-        _inventoryService.getAllInventoryItems(),
+        _inventoryService.getInventoryItemsPaginated(
+          page: 0,
+          limit: _pageSize,
+          searchTerm: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
+        ),
         _inventoryService.getAllSuppliers(),
         _inventoryService.getAllLocations(),
       ]);
       
       setState(() {
         _inventoryItems = results[0] as List<InventoryItem>;
+        _cachedItems = List.from(_inventoryItems); // Cache the items
         _suppliers = results[1] as List<Supplier>;
         _locations = results[2] as List<Location>;
-        _filteredItems = _inventoryItems;
+        _currentPage = 0;
+        _hasMoreItems = _inventoryItems.length == _pageSize;
         _isLoading = false;
+        _isInitialLoading = false;
+        _lastCacheUpdate = DateTime.now();
+        _lastSearchTerm = _searchController.text.trim().isEmpty ? null : _searchController.text.trim();
       });
+      
+      debugPrint('✅ Loaded and cached ${_inventoryItems.length} items');
     } catch (e) {
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
+        _isInitialLoading = false;
       });
+      debugPrint('❌ Error loading inventory: $e');
     }
   }
 
-  void _filterItems() {
-    final searchTerm = _searchController.text.toLowerCase();
+  Future<void> _loadSupportingData() async {
+    try {
+      final results = await Future.wait([
+        _inventoryService.getAllSuppliers(),
+        _inventoryService.getAllLocations(),
+      ]);
+      
+      setState(() {
+        _suppliers = results[0] as List<Supplier>;
+        _locations = results[1] as List<Location>;
+      });
+    } catch (e) {
+      debugPrint('Warning: Failed to load supporting data: $e');
+    }
+  }
+
+  Future<void> _loadMoreItems() async {
+    if (_isLoadingMore || !_hasMoreItems) return;
+
     setState(() {
-      _filteredItems = _inventoryItems.where((item) {
-        final matchesSearch = item.itemName.toLowerCase().contains(searchTerm) ||
-                             item.inventoryNumber.toLowerCase().contains(searchTerm) ||
-                             (item.supplierName?.toLowerCase().contains(searchTerm) ?? false) ||
-                             (item.locationName?.toLowerCase().contains(searchTerm) ?? false);
-        
-        final matchesLowStock = !_showLowStockOnly || item.isLowStock;
-        final matchesSupplier = _selectedSupplierFilter == null || item.supplierId == _selectedSupplierFilter;
-        final matchesLocation = _selectedLocationFilter == null || item.locationId == _selectedLocationFilter;
-        
-        return matchesSearch && matchesLowStock && matchesSupplier && matchesLocation;
-      }).toList();
+      _isLoadingMore = true;
     });
+
+    try {
+      final newItems = await _inventoryService.getInventoryItemsPaginated(
+        page: _currentPage + 1,
+        limit: _pageSize,
+        searchTerm: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
+      );
+      
+      setState(() {
+        _inventoryItems.addAll(newItems);
+        _cachedItems.addAll(newItems); // Update cache with new items
+        _currentPage++;
+        _hasMoreItems = newItems.length == _pageSize;
+        _isLoadingMore = false;
+      });
+      
+      debugPrint('📦 Loaded ${newItems.length} more items (total: ${_inventoryItems.length})');
+    } catch (e) {
+      setState(() {
+        _errorMessage = e.toString();
+        _isLoadingMore = false;
+      });
+      debugPrint('❌ Error loading more items: $e');
+    }
+  }
+
+  List<InventoryItem> get _filteredItems {
+    return _inventoryItems.where((item) {
+      final matchesLowStock = !_showLowStockOnly || item.isLowStock;
+      final matchesSupplier = _selectedSupplierFilter == null || item.supplierId == _selectedSupplierFilter;
+      final matchesLocation = _selectedLocationFilter == null || item.locationId == _selectedLocationFilter;
+      
+      return matchesLowStock && matchesSupplier && matchesLocation;
+    }).toList();
   }
 
   Future<void> _showAddInventoryDialog() async {
@@ -111,7 +277,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
             inventoryService: _inventoryService,
             trackingType: trackingType,
             onSave: () {
-              _loadData();
+              _clearCacheAndReload(); // Clear cache when new item added
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Inventory item added successfully')),
@@ -125,7 +291,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (context) => ItemDetailManagementPage(
-              onInventoryChanged: _loadData,
+              onInventoryChanged: () => _clearCacheAndReload(),
             ),
           ),
         );
@@ -142,7 +308,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         locations: _locations,
         inventoryService: _inventoryService,
         onSave: () {
-          _loadData();
+          _clearCacheAndReload(); // Clear cache when item updated
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Inventory item updated successfully')),
@@ -176,7 +342,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
     if (confirmed == true) {
       try {
         await _inventoryService.deleteInventoryItem(item.id);
-        _loadData();
+        _clearCacheAndReload(); // Clear cache when item deleted
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Inventory item deleted successfully')),
@@ -193,14 +359,8 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
   }
 
   Future<void> _navigateToItemManagement(InventoryItem item) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => ItemDetailManagementPage(
-          parentInventory: item,
-          onInventoryChanged: _loadData,
-        ),
-      ),
-    );
+    // Switch to the Individual Items tab and filter for this specific item
+    _switchToIndividualItemsTab(item);
   }
 
   Widget _buildCompactStat({
@@ -254,7 +414,6 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
             _selectedSupplierFilter = supplierId;
             _selectedLocationFilter = locationId;
           });
-          _filterItems();
         },
       ),
     );
@@ -565,31 +724,33 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         
         // Scrollable content area
         Expanded(
-          child: _isLoading
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          Theme.of(context).colorScheme.primary,
-                        ),
+          child: _isInitialLoading
+              ? InventorySkeletonList(isTableView: !_isCardView)
+              : _isLoading
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircularProgressIndicator(
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            "Loading inventory...",
+                            style: GoogleFonts.roboto(
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 16),
-                      Text(
-                        "Loading inventory...",
-                        style: GoogleFonts.roboto(
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : _filteredItems.isEmpty
-                  ? _buildEmptyState()
-                  : _isCardView
-                      ? _buildInventoryCards()
-                      : _buildInventoryTable(),
+                    )
+                  : _filteredItems.isEmpty
+                      ? _buildEmptyState()
+                      : _isCardView
+                          ? _buildInventoryCards()
+                          : _buildInventoryTable(),
         ),
       ],
     );
@@ -686,20 +847,30 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
   }
 
   Widget _buildInventoryCards() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      child: GridView.builder(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 1.2,
+    final filteredItems = _filteredItems;
+    
+    return RefreshIndicator(
+      onRefresh: () => _loadInitialData(forceRefresh: true),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: GridView.builder(
+          controller: _scrollController,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 16,
+            childAspectRatio: 1.2,
+          ),
+          itemCount: filteredItems.length + (_isLoadingMore ? 3 : 0), // Show 3 skeleton cards
+          itemBuilder: (context, index) {
+            if (index >= filteredItems.length) {
+              // Show skeleton card for loading more items
+              return const InventoryCardSkeleton();
+            }
+            final item = filteredItems[index];
+            return _buildInventoryCard(item);
+          },
         ),
-        itemCount: _filteredItems.length,
-        itemBuilder: (context, index) {
-          final item = _filteredItems[index];
-          return _buildInventoryCard(item);
-        },
       ),
     );
   }
@@ -1104,10 +1275,16 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
           
           // Table body
           Expanded(
-            child: ListView.builder(
-              itemCount: _filteredItems.length,
-              itemBuilder: (context, index) {
-                final item = _filteredItems[index];
+            child: RefreshIndicator(
+              onRefresh: () => _loadInitialData(forceRefresh: true),
+              child: ListView.builder(
+                controller: _scrollController,
+                itemCount: _filteredItems.length + (_isLoadingMore ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (index == _filteredItems.length) {
+                    return const InventoryLoadMoreSkeleton(isTableView: true);
+                  }
+                  final item = _filteredItems[index];
                 return Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -1304,6 +1481,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
                 );
               },
             ),
+            ),
           ),
         ],
       ),
@@ -1337,7 +1515,7 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
                     ),
                   ),
                   IconButton(
-                    onPressed: _loadData,
+                    onPressed: () => _loadInitialData(forceRefresh: true),
                     icon: const Icon(Icons.refresh),
                     color: Colors.red.shade700,
                   ),
@@ -1385,7 +1563,8 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
                 
                 // Individual Items Tab
                 ItemDetailManagementPage(
-                  onInventoryChanged: _loadData,
+                  parentInventory: _selectedInventoryForDetails,
+                  onInventoryChanged: () => _clearCacheAndReload(),
                 ),
               ],
             ),

@@ -38,6 +38,7 @@ dependencies:
   window_size: ^0.1.0
   supabase_flutter: ^2.5.6
   qr_flutter: ^4.1.0 # For QR code generation
+  shimmer: ^3.0.0 # For skeleton loading animations
 
 dev_dependencies:
   flutter_test:

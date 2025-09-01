@@ -33,6 +33,60 @@ class InventoryService {
     }
   }
 
+  Future<List<InventoryItem>> getInventoryItemsPaginated({
+    required int page,
+    required int limit,
+    String? searchTerm,
+  }) async {
+    try {
+      var query = _client
+          .from('inventory')
+          .select('''
+            *,
+            suppliers(name),
+            locations(name)
+          ''');
+
+      if (searchTerm != null && searchTerm.isNotEmpty) {
+        query = query.or('item_name.ilike.%$searchTerm%,inventory_number.ilike.%$searchTerm%');
+      }
+
+      final response = await query
+          .order('created_at', ascending: false)
+          .range(page * limit, (page + 1) * limit - 1);
+      
+      return (response as List).map((item) {
+        final supplierName = item['suppliers']?['name'] as String?;
+        final locationName = item['locations']?['name'] as String?;
+        
+        return InventoryItem.fromJson({
+          ...item,
+          'supplier_name': supplierName,
+          'location_name': locationName,
+        });
+      }).toList();
+    } catch (e) {
+      throw Exception('Failed to fetch inventory items: $e');
+    }
+  }
+
+  Future<int> getInventoryItemsCount({String? searchTerm}) async {
+    try {
+      var query = _client
+          .from('inventory')
+          .select('*');
+
+      if (searchTerm != null && searchTerm.isNotEmpty) {
+        query = query.or('item_name.ilike.%$searchTerm%,inventory_number.ilike.%$searchTerm%');
+      }
+
+      final response = await query;
+      return (response as List).length;
+    } catch (e) {
+      throw Exception('Failed to get inventory count: $e');
+    }
+  }
+
   Future<List<InventoryItem>> getLowStockItems() async {
     try {
       final allItems = await getAllInventoryItems();

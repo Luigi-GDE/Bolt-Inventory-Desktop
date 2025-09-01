@@ -39,6 +39,16 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
     _loadData();
   }
 
+  @override
+  void didUpdateWidget(ItemDetailManagementPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Check if the parentInventory has changed
+    if (widget.parentInventory?.id != oldWidget.parentInventory?.id) {
+      _selectedInventoryId = widget.parentInventory?.id;
+      _loadData();
+    }
+  }
+
   Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
@@ -49,9 +59,11 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
       // Load inventory types for dropdown
       _inventoryTypes = await _inventoryService.getAllInventoryItems();
       
-      // Load items for selected inventory
+      // Load items for selected inventory or clear if none selected
       if (_selectedInventoryId != null) {
         _items = await _itemDetailService.getItemsForInventory(_selectedInventoryId!);
+      } else {
+        _items = []; // Clear items when no inventory is selected
       }
       
       setState(() {
@@ -175,17 +187,6 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[50],
-      appBar: AppBar(
-        title: Text(
-          'Manage Individual Items',
-          style: GoogleFonts.roboto(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
       body: Column(
         children: [
           Container(
