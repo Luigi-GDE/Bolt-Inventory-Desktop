@@ -4,14 +4,14 @@ import '../models/supplier.dart';
 import '../services/supplier_service.dart';
 import '../services/data_preloader_service.dart';
 
-class SuppliersPageWithCrud extends StatefulWidget {
-  const SuppliersPageWithCrud({super.key});
+class SuppliersPage extends StatefulWidget {
+  const SuppliersPage({super.key});
 
   @override
-  State<SuppliersPageWithCrud> createState() => _SuppliersPageWithCrudState();
+  State<SuppliersPage> createState() => _SuppliersPageState();
 }
 
-class _SuppliersPageWithCrudState extends State<SuppliersPageWithCrud> {
+class _SuppliersPageState extends State<SuppliersPage> {
   final SupplierService _supplierService = SupplierService();
   final DataPreloaderService _preloader = DataPreloaderService();
   final TextEditingController _searchController = TextEditingController();

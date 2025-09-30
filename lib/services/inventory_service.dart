@@ -33,6 +33,34 @@ class InventoryService {
     }
   }
 
+  /// Get only inventory items with QR-based (per_item) tracking
+  Future<List<InventoryItem>> getQRTrackingInventoryItems() async {
+    try {
+      final response = await _client
+          .from('inventory')
+          .select('''
+            *,
+            suppliers(name),
+            locations(name)
+          ''')
+          .eq('tracking_type', 'per_item')
+          .order('created_at', ascending: false);
+      
+      return (response as List).map((item) {
+        final supplierName = item['suppliers']?['name'] as String?;
+        final locationName = item['locations']?['name'] as String?;
+        
+        return InventoryItem.fromJson({
+          ...item,
+          'supplier_name': supplierName,
+          'location_name': locationName,
+        });
+      }).toList();
+    } catch (e) {
+      throw Exception('Failed to fetch QR tracking inventory items: $e');
+    }
+  }
+
   Future<List<InventoryItem>> getInventoryItemsPaginated({
     required int page,
     required int limit,

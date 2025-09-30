@@ -7,14 +7,14 @@ import '../services/inventory_service.dart';
 import '../pages/item_detail_management_page.dart';
 import '../widgets/inventory_skeleton.dart';
 
-class InventoryPageWithCrud extends StatefulWidget {
-  const InventoryPageWithCrud({super.key});
+class InventoryPage extends StatefulWidget {
+  const InventoryPage({super.key});
 
   @override
-  State<InventoryPageWithCrud> createState() => _InventoryPageWithCrudState();
+  State<InventoryPage> createState() => _InventoryPageState();
 }
 
-class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with TickerProviderStateMixin {
+class _InventoryPageState extends State<InventoryPage> with TickerProviderStateMixin {
   final InventoryService _inventoryService = InventoryService();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -61,9 +61,11 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
   void _onTabChanged() {
     // Clear the selected inventory when switching back to Stock Overview tab
     if (_tabController.index == 0 && _selectedInventoryForDetails != null) {
-      setState(() {
-        _selectedInventoryForDetails = null;
-      });
+      if (mounted) {
+        setState(() {
+          _selectedInventoryForDetails = null;
+        });
+      }
     }
   }
 
@@ -116,40 +118,48 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
   }
 
   void _clearCacheAndReload() {
-    setState(() {
-      _cachedItems.clear();
-      _lastCacheUpdate = null;
-      _savedScrollPosition = 0.0;
-      _isInitialLoading = true; // Reset to show skeleton for fresh loads
-    });
-    _resetPagination();
-    _loadInitialData(forceRefresh: true);
+    if (mounted) {
+      setState(() {
+        _cachedItems.clear();
+        _lastCacheUpdate = null;
+        _savedScrollPosition = 0.0;
+        _isInitialLoading = true; // Reset to show skeleton for fresh loads
+      });
+      _resetPagination();
+      _loadInitialData(forceRefresh: true);
+    }
   }
 
   void _switchToIndividualItemsTab(InventoryItem item) {
-    setState(() {
-      _selectedInventoryForDetails = item;
-    });
-    _tabController.animateTo(1); // Switch to Individual Items tab (index 1)
+    if (mounted) {
+      setState(() {
+        _selectedInventoryForDetails = item;
+      });
+      _tabController.animateTo(1); // Switch to Individual Items tab (index 1)
+    }
   }
 
   void _resetPagination() {
-    setState(() {
-      _currentPage = 0;
-      _inventoryItems.clear();
-      _hasMoreItems = true;
-    });
+    if (mounted) {
+      setState(() {
+        _currentPage = 0;
+        _inventoryItems.clear();
+        _hasMoreItems = true;
+      });
+    }
   }
 
   Future<void> _loadInitialData({bool forceRefresh = false}) async {
     // Use cache if valid and not forcing refresh
     if (!forceRefresh && _isCacheValid && _cachedItems.isNotEmpty) {
       debugPrint('📦 Using cached inventory data (${_cachedItems.length} items)');
-      setState(() {
-        _inventoryItems = List.from(_cachedItems);
-        _isLoading = false;
-        _isInitialLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _inventoryItems = List.from(_cachedItems);
+          _isLoading = false;
+          _isInitialLoading = false;
+        });
+      }
       
       // Load suppliers and locations if not loaded
       if (_suppliers.isEmpty || _locations.isEmpty) {
@@ -161,10 +171,12 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
     }
 
     debugPrint('🔄 Loading fresh inventory data...');
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
       final results = await Future.wait([
@@ -177,26 +189,30 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         _inventoryService.getAllLocations(),
       ]);
       
-      setState(() {
-        _inventoryItems = results[0] as List<InventoryItem>;
-        _cachedItems = List.from(_inventoryItems); // Cache the items
-        _suppliers = results[1] as List<Supplier>;
-        _locations = results[2] as List<Location>;
-        _currentPage = 0;
-        _hasMoreItems = _inventoryItems.length == _pageSize;
-        _isLoading = false;
-        _isInitialLoading = false;
-        _lastCacheUpdate = DateTime.now();
-        _lastSearchTerm = _searchController.text.trim().isEmpty ? null : _searchController.text.trim();
-      });
+      if (mounted) {
+        setState(() {
+          _inventoryItems = results[0] as List<InventoryItem>;
+          _cachedItems = List.from(_inventoryItems); // Cache the items
+          _suppliers = results[1] as List<Supplier>;
+          _locations = results[2] as List<Location>;
+          _currentPage = 0;
+          _hasMoreItems = _inventoryItems.length == _pageSize;
+          _isLoading = false;
+          _isInitialLoading = false;
+          _lastCacheUpdate = DateTime.now();
+          _lastSearchTerm = _searchController.text.trim().isEmpty ? null : _searchController.text.trim();
+        });
+      }
       
       debugPrint('✅ Loaded and cached ${_inventoryItems.length} items');
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-        _isInitialLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+          _isInitialLoading = false;
+        });
+      }
       debugPrint('❌ Error loading inventory: $e');
     }
   }
@@ -208,10 +224,12 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         _inventoryService.getAllLocations(),
       ]);
       
-      setState(() {
-        _suppliers = results[0] as List<Supplier>;
-        _locations = results[1] as List<Location>;
-      });
+      if (mounted) {
+        setState(() {
+          _suppliers = results[0] as List<Supplier>;
+          _locations = results[1] as List<Location>;
+        });
+      }
     } catch (e) {
       debugPrint('Warning: Failed to load supporting data: $e');
     }
@@ -220,9 +238,11 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
   Future<void> _loadMoreItems() async {
     if (_isLoadingMore || !_hasMoreItems) return;
 
-    setState(() {
-      _isLoadingMore = true;
-    });
+    if (mounted) {
+      setState(() {
+        _isLoadingMore = true;
+      });
+    }
 
     try {
       final newItems = await _inventoryService.getInventoryItemsPaginated(
@@ -231,20 +251,24 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         searchTerm: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
       );
       
-      setState(() {
-        _inventoryItems.addAll(newItems);
-        _cachedItems.addAll(newItems); // Update cache with new items
-        _currentPage++;
-        _hasMoreItems = newItems.length == _pageSize;
-        _isLoadingMore = false;
-      });
+      if (mounted) {
+        setState(() {
+          _inventoryItems.addAll(newItems);
+          _cachedItems.addAll(newItems); // Update cache with new items
+          _currentPage++;
+          _hasMoreItems = newItems.length == _pageSize;
+          _isLoadingMore = false;
+        });
+      }
       
       debugPrint('📦 Loaded ${newItems.length} more items (total: ${_inventoryItems.length})');
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoadingMore = false;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoadingMore = false;
+        });
+      }
       debugPrint('❌ Error loading more items: $e');
     }
   }
@@ -409,11 +433,13 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
         suppliers: _suppliers,
         locations: _locations,
         onApplyFilters: (showLowStock, supplierId, locationId) {
-          setState(() {
-            _showLowStockOnly = showLowStock;
-            _selectedSupplierFilter = supplierId;
-            _selectedLocationFilter = locationId;
-          });
+          if (mounted) {
+            setState(() {
+              _showLowStockOnly = showLowStock;
+              _selectedSupplierFilter = supplierId;
+              _selectedLocationFilter = locationId;
+            });
+          }
         },
       ),
     );
@@ -496,7 +522,9 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
                           Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap: () => setState(() => _isCardView = true),
+                              onTap: () {
+                                if (mounted) setState(() => _isCardView = true);
+                              },
                               borderRadius: const BorderRadius.only(
                                 topLeft: Radius.circular(16),
                                 bottomLeft: Radius.circular(16),
@@ -522,7 +550,9 @@ class _InventoryPageWithCrudState extends State<InventoryPageWithCrud> with Tick
                           Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap: () => setState(() => _isCardView = false),
+                              onTap: () {
+                                if (mounted) setState(() => _isCardView = false);
+                              },
                               borderRadius: const BorderRadius.only(
                                 topRight: Radius.circular(16),
                                 bottomRight: Radius.circular(16),
@@ -1631,7 +1661,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
 
   Future<void> _save() async {
     if (_formKey.currentState!.validate()) {
-      setState(() => _isLoading = true);
+      if (mounted) setState(() => _isLoading = true);
       
       try {
         if (widget.item == null) {
@@ -1779,7 +1809,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
                         )),
                       ],
                       onChanged: (value) {
-                        setState(() => _selectedSupplierId = value);
+                        if (mounted) setState(() => _selectedSupplierId = value);
                       },
                     ),
                   ),
@@ -1801,7 +1831,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
                         )),
                       ],
                       onChanged: (value) {
-                        setState(() => _selectedLocationId = value);
+                        if (mounted) setState(() => _selectedLocationId = value);
                       },
                     ),
                   ),
@@ -1875,11 +1905,13 @@ class _FilterDialogState extends State<FilterDialog> {
   }
 
   void _clearFilters() {
-    setState(() {
-      _showLowStockOnly = false;
-      _selectedSupplierId = null;
-      _selectedLocationId = null;
-    });
+    if (mounted) {
+      setState(() {
+        _showLowStockOnly = false;
+        _selectedSupplierId = null;
+        _selectedLocationId = null;
+      });
+    }
   }
 
   void _applyFilters() {
@@ -1929,9 +1961,11 @@ class _FilterDialogState extends State<FilterDialog> {
                       subtitle: const Text('Items below their threshold'),
                       value: _showLowStockOnly,
                       onChanged: (value) {
-                        setState(() {
-                          _showLowStockOnly = value ?? false;
-                        });
+                        if (mounted) {
+                          setState(() {
+            _showLowStockOnly = value ?? false;
+                          });
+                        }
                       },
                       contentPadding: EdgeInsets.zero,
                     ),

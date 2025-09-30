@@ -56,8 +56,8 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
     });
 
     try {
-      // Load inventory types for dropdown
-      _inventoryTypes = await _inventoryService.getAllInventoryItems();
+      // Load only QR-based (per_item) inventory types for dropdown
+      _inventoryTypes = await _inventoryService.getQRTrackingInventoryItems();
       
       // Load items for selected inventory or clear if none selected
       if (_selectedInventoryId != null) {
@@ -210,7 +210,7 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
                       child: DropdownButtonFormField<String>(
                         value: _selectedInventoryId,
                         decoration: const InputDecoration(
-                          labelText: 'Select Inventory Type',
+                          labelText: 'Select QR-Based Inventory Type',
                           border: OutlineInputBorder(),
                         ),
                         items: _inventoryTypes.map((inventory) {
@@ -310,7 +310,7 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
             const SizedBox(height: 16),
             Text(
               _selectedInventoryId == null 
-                  ? 'Select an inventory type to view items'
+                  ? 'Select a QR-based inventory type to view individual items'
                   : 'No items found',
               style: TextStyle(color: Colors.grey[600]),
             ),
