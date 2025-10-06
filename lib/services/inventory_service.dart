@@ -324,4 +324,66 @@ class InventoryService {
       throw Exception('Failed to check inventory number uniqueness: $e');
     }
   }
+
+  /// Update inventory stock quantity (for shipments)
+  Future<InventoryItem> updateInventoryStock({
+    required String inventoryId,
+    required int quantityChange,
+    required String operation, // 'add' for incoming, 'subtract' for outgoing
+  }) async {
+    try {
+      // First get current stock
+      final currentItem = await getInventoryItemById(inventoryId);
+      if (currentItem == null) {
+        throw Exception('Inventory item not found');
+      }
+
+      int newQuantity;
+      if (operation == 'add') {
+        newQuantity = currentItem.quantity + quantityChange;
+      } else if (operation == 'subtract') {
+        newQuantity = currentItem.quantity - quantityChange;
+        if (newQuantity < 0) {
+          throw Exception('Insufficient stock. Available: ${currentItem.quantity}, Requested: $quantityChange');
+        }
+      } else {
+        throw Exception('Invalid operation. Use "add" or "subtract"');
+      }
+
+      // Update the stock
+      final response = await _client
+          .from('inventory')
+          .update({'quantity': newQuantity})
+          .eq('id', inventoryId)
+          .select('''
+            *,
+            suppliers(name),
+            locations(name)
+          ''')
+          .single();
+
+      final supplierName = response['suppliers']?['name'] as String?;
+      final locationName = response['locations']?['name'] as String?;
+      
+      return InventoryItem.fromJson({
+        ...response,
+        'supplier_name': supplierName,
+        'location_name': locationName,
+      });
+    } catch (e) {
+      throw Exception('Failed to update inventory stock: $e');
+    }
+  }
+
+  /// Check if enough stock is available for an outgoing shipment
+  Future<bool> hasEnoughStock(String inventoryId, int requestedQuantity) async {
+    try {
+      final item = await getInventoryItemById(inventoryId);
+      if (item == null) return false;
+      
+      return item.quantity >= requestedQuantity;
+    } catch (e) {
+      throw Exception('Failed to check stock availability: $e');
+    }
+  }
 }

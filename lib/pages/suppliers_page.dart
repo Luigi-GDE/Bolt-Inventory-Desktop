@@ -107,7 +107,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
             
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Supplier added successfully')),
+                SnackBar(
+                  content: const Text('Supplier added successfully'),
+                  backgroundColor: Theme.of(context).colorScheme.onSurface,
+                ),
               );
             }
           } catch (e) {
@@ -142,7 +145,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
             
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Supplier updated successfully')),
+                SnackBar(
+                  content: const Text('Supplier updated successfully'),
+                  backgroundColor: Theme.of(context).colorScheme.onSurface,
+                ),
               );
             }
           } catch (e) {
@@ -192,7 +198,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
         
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Supplier deleted successfully')),
+            SnackBar(
+              content: const Text('Supplier deleted successfully'),
+              backgroundColor: Theme.of(context).colorScheme.onSurface,
+            ),
           );
         }
       } catch (e) {

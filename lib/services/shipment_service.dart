@@ -1,9 +1,130 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/shipment.dart';
 import '../config/supabase_config.dart';
+import 'inventory_service.dart';
 
 class ShipmentService {
   final SupabaseClient _client = SupabaseConfig.client;
+  final InventoryService _inventoryService = InventoryService();
+
+  /// Create an outgoing shipment with proper stock management
+  Future<Shipment> createOutgoingShipment({
+    required String inventoryId,
+    required String customerId,
+    required int quantity,
+    required String status,
+    required DateTime shipmentDate,
+  }) async {
+    try {
+      // Check if enough stock is available
+      final hasStock = await _inventoryService.hasEnoughStock(inventoryId, quantity);
+      if (!hasStock) {
+        final item = await _inventoryService.getInventoryItemById(inventoryId);
+        throw Exception('Insufficient stock. Available: ${item?.quantity ?? 0}, Requested: $quantity');
+      }
+
+      // Create the shipment first
+      final newShipment = Shipment(
+        id: '',
+        inventoryId: inventoryId,
+        supplierId: null,
+        customerId: customerId,
+        quantity: quantity,
+        type: 'outgoing',
+        status: status,
+        shipmentDate: shipmentDate,
+        createdAt: DateTime.now(),
+      );
+
+      final response = await _client
+          .from('shipments')
+          .insert(newShipment.toInsertJson())
+          .select('''
+            *,
+            inventory(item_name),
+            suppliers(name),
+            customers(name)
+          ''')
+          .single();
+
+      // If shipment creation successful, update inventory stock
+      await _inventoryService.updateInventoryStock(
+        inventoryId: inventoryId,
+        quantityChange: quantity,
+        operation: 'subtract',
+      );
+
+      final itemName = response['inventory']?['item_name'] as String?;
+      final supplierName = response['suppliers']?['name'] as String?;
+      final customerName = response['customers']?['name'] as String?;
+      
+      return Shipment.fromJson({
+        ...response,
+        'item_name': itemName,
+        'supplier_name': supplierName,
+        'customer_name': customerName,
+      });
+    } catch (e) {
+      throw Exception('Failed to create outgoing shipment: $e');
+    }
+  }
+
+  /// Create an incoming shipment with proper stock management
+  Future<Shipment> createIncomingShipment({
+    required String inventoryId,
+    required String supplierId,
+    required int quantity,
+    required String status,
+    required DateTime shipmentDate,
+  }) async {
+    try {
+      // Create the shipment first
+      final newShipment = Shipment(
+        id: '',
+        inventoryId: inventoryId,
+        supplierId: supplierId,
+        customerId: null,
+        quantity: quantity,
+        type: 'incoming',
+        status: status,
+        shipmentDate: shipmentDate,
+        createdAt: DateTime.now(),
+      );
+
+      final response = await _client
+          .from('shipments')
+          .insert(newShipment.toInsertJson())
+          .select('''
+            *,
+            inventory(item_name),
+            suppliers(name),
+            customers(name)
+          ''')
+          .single();
+
+      // If shipment creation successful and status is 'arrived', update inventory stock
+      if (status == 'arrived') {
+        await _inventoryService.updateInventoryStock(
+          inventoryId: inventoryId,
+          quantityChange: quantity,
+          operation: 'add',
+        );
+      }
+
+      final itemName = response['inventory']?['item_name'] as String?;
+      final supplierName = response['suppliers']?['name'] as String?;
+      final customerName = response['customers']?['name'] as String?;
+      
+      return Shipment.fromJson({
+        ...response,
+        'item_name': itemName,
+        'supplier_name': supplierName,
+        'customer_name': customerName,
+      });
+    } catch (e) {
+      throw Exception('Failed to create incoming shipment: $e');
+    }
+  }
 
   Future<List<Shipment>> getAllShipments() async {
     try {

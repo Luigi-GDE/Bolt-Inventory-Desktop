@@ -304,7 +304,10 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
               _clearCacheAndReload(); // Clear cache when new item added
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Inventory item added successfully')),
+                  SnackBar(
+                    content: const Text('Inventory item added successfully'),
+                    backgroundColor: Theme.of(context).colorScheme.onSurface,
+                  ),
                 );
               }
             },
@@ -335,7 +338,10 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
           _clearCacheAndReload(); // Clear cache when item updated
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Inventory item updated successfully')),
+              SnackBar(
+                content: const Text('Inventory item updated successfully'),
+                backgroundColor: Theme.of(context).colorScheme.onSurface,
+              ),
             );
           }
         },
@@ -369,7 +375,10 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
         _clearCacheAndReload(); // Clear cache when item deleted
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Inventory item deleted successfully')),
+            SnackBar(
+              content: const Text('Inventory item deleted successfully'),
+              backgroundColor: Theme.of(context).colorScheme.onSurface,
+            ),
           );
         }
       } catch (e) {
