@@ -9,6 +9,7 @@ import '../services/inventory_service.dart';
 import '../services/supplier_service.dart';
 import '../services/customer_service.dart';
 import '../widgets/shipment_wizard_dialog.dart';
+import 'shipment_details_page.dart';
 
 class ShipmentsPage extends StatefulWidget {
   const ShipmentsPage({super.key});
@@ -168,8 +169,24 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
           customerName = customer.name;
         }
         
-        // Get item name from shipment items
-        String itemName = shipment.itemsSummary;
+        // Get item name from shipment or inventory lookup
+        String itemName = '';
+        if (shipment.itemName != null && shipment.itemName!.isNotEmpty) {
+          itemName = shipment.itemName!;
+        } else if (shipment.inventoryId != null) {
+          final inventoryItem = _inventoryItems.firstWhere(
+            (item) => item.id == shipment.inventoryId,
+            orElse: () => InventoryItem(
+              id: '', 
+              itemName: 'Unknown Item',
+              inventoryNumber: '',
+              quantity: 0,
+              lowStockThreshold: 0,
+              createdAt: DateTime.now(),
+            ),
+          );
+          itemName = inventoryItem.itemName;
+        }
         
         // Search across multiple fields
         return shipment.id.toLowerCase().contains(searchTerm) ||
@@ -714,27 +731,6 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
     }
   }
 
-  Future<void> _deleteShipment(String id) async {
-    try {
-      await _shipmentService.deleteShipment(id);
-      _loadData();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Shipment deleted successfully'),
-            backgroundColor: Theme.of(context).colorScheme.onSurface,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error deleting shipment: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _showAddShipmentDialog() async {
     final sidebarWidth = MediaQuery.of(context).size.width < 1000 ? 200.0 : 220.0;
     
@@ -766,52 +762,6 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: const Text('Shipment created successfully'),
-                          backgroundColor: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      );
-                    }
-                  },
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showEditShipmentDialog(Shipment shipment) async {
-    final sidebarWidth = MediaQuery.of(context).size.width < 1000 ? 200.0 : 220.0;
-    
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => Stack(
-        children: [
-          // Position dialog in the content area only (to the right of navigation)
-          Positioned(
-            left: sidebarWidth, // Start after the navigation sidebar
-            top: 0,
-            right: 0,
-            bottom: 0,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: (MediaQuery.of(context).size.width - sidebarWidth) * 0.9, // 90% of content area
-                  maxHeight: MediaQuery.of(context).size.height * 0.9, // 90% of screen height
-                ),
-                child: ShipmentWizardDialog(
-                  shipment: shipment,
-                  inventoryItems: _inventoryItems,
-                  suppliers: _suppliers,
-                  customers: _customers,
-                  shipmentService: _shipmentService,
-                  onSave: () {
-                    _loadData();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('Shipment updated successfully'),
                           backgroundColor: Theme.of(context).colorScheme.onSurface,
                         ),
                       );
@@ -1114,185 +1064,112 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
   Widget _buildShipmentCard(Shipment shipment) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+      child: InkWell(
+        onTap: () => _navigateToShipmentDetails(shipment),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header row
-            Row(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: shipment.type == 'incoming' 
-                        ? Colors.blue.shade100 
-                        : Colors.orange.shade100,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        shipment.type == 'incoming' 
-                            ? Icons.arrow_downward 
-                            : Icons.arrow_upward,
-                        size: 16,
+                // Header row
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
                         color: shipment.type == 'incoming' 
-                            ? Colors.blue.shade700 
-                            : Colors.orange.shade700,
+                            ? Colors.blue.shade100 
+                            : Colors.orange.shade100,
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        shipment.type == 'incoming' ? 'Incoming' : 'Outgoing',
-                        style: GoogleFonts.roboto(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: shipment.type == 'incoming' 
-                              ? Colors.blue.shade700 
-                              : Colors.orange.shade700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'edit':
-                        _showEditShipmentDialog(shipment);
-                        break;
-                      case 'update_status':
-                        _showUpdateStatusDialog(shipment);
-                        break;
-                      case 'delete':
-                        _showDeleteConfirmation(shipment);
-                        break;
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'edit',
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.edit),
-                          SizedBox(width: 8),
-                          Text('Edit'),
+                          Icon(
+                            shipment.type == 'incoming' 
+                                ? Icons.arrow_downward 
+                                : Icons.arrow_upward,
+                            size: 16,
+                            color: shipment.type == 'incoming' 
+                                ? Colors.blue.shade700 
+                                : Colors.orange.shade700,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            shipment.type == 'incoming' ? 'Incoming' : 'Outgoing',
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: shipment.type == 'incoming' 
+                                  ? Colors.blue.shade700 
+                                  : Colors.orange.shade700,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
-                      value: 'update_status',
-                      child: Row(
-                        children: [
-                          Icon(Icons.track_changes),
-                          SizedBox(width: 8),
-                          Text('Update Status'),
-                        ],
+                    const Spacer(),
+                    // Click indicator
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete, color: Color(0xFFFFA726)),
-                          SizedBox(width: 8),
-                          Text('Delete', style: TextStyle(color: Color(0xFFFFA726))),
-                        ],
+                      child: Icon(
+                        Icons.arrow_forward_ios,
+                        size: 14,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Details
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (shipment.items.isNotEmpty) ...[
-                        Text(
-                          'Items',
-                          style: GoogleFonts.roboto(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.grey.shade600,
+                // Details
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            shipment.type == 'incoming' ? 'Supplier' : 'Customer',
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade600,
+                            ),
                           ),
-                        ),
-                        Text(
-                          shipment.itemsSummary,
-                          style: GoogleFonts.roboto(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                          Text(
+                            shipment.type == 'incoming' 
+                                ? (shipment.supplierName ?? 'Unknown Supplier')
+                                : (shipment.customerName ?? 'Unknown Customer'),
+                            style: GoogleFonts.roboto(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Text(
-                        shipment.type == 'incoming' ? 'Supplier' : 'Customer',
-                        style: GoogleFonts.roboto(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.grey.shade600,
-                        ),
+                        ],
                       ),
-                      Text(
-                        shipment.type == 'incoming' 
-                            ? (shipment.supplierName ?? 'Unknown Supplier')
-                            : (shipment.customerName ?? 'Unknown Customer'),
-                        style: GoogleFonts.roboto(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Quantity',
-                        style: GoogleFonts.roboto(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                      Text(
-                        shipment.quantity.toString(),
-                        style: GoogleFonts.roboto(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1353,8 +1230,19 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
                 ),
               ],
             ),
-          ],
+              ],
+            ),
+          ),
         ),
+      ),
+    );
+  }
+
+  void _navigateToShipmentDetails(Shipment shipment) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ShipmentDetailsPage(shipment: shipment),
       ),
     );
   }
@@ -1567,149 +1455,6 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
           }),
         ),
       ],
-    );
-  }
-
-  void _showUpdateStatusDialog(Shipment shipment) {
-    String selectedStatus = shipment.status;
-    
-    // Get appropriate status options based on shipment type
-    List<String> statusOptions;
-    if (shipment.type == 'incoming') {
-      statusOptions = ['pending', 'in_transit', 'arrived', 'processing', 'complete', 'cancelled'];
-    } else {
-      statusOptions = ['pending', 'preparing', 'in_transit', 'delivered', 'cancelled'];
-    }
-    
-    // Ensure current status is always included in options (in case of legacy data)
-    if (!statusOptions.contains(shipment.status)) {
-      statusOptions.add(shipment.status);
-    }
-
-    final sidebarWidth = MediaQuery.of(context).size.width < 1000 ? 200.0 : 220.0;
-
-    showDialog(
-      context: context,
-      builder: (context) => Stack(
-        children: [
-          // Position dialog in the content area only (to the right of navigation)
-          Positioned(
-            left: sidebarWidth, // Start after the navigation sidebar
-            top: 0,
-            right: 0,
-            bottom: 0,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: (MediaQuery.of(context).size.width - sidebarWidth) * 0.8, // 80% of content area
-                  maxHeight: MediaQuery.of(context).size.height * 0.7, // 70% of screen height
-                ),
-                child: StatefulBuilder(
-                  builder: (context, setState) => AlertDialog(
-                    title: const Text('Update Shipment Status'),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Current Status: ${_getStatusLabel(shipment.status)}'),
-                        const SizedBox(height: 16),
-                        const Text('Select New Status:'),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<String>(
-                          value: selectedStatus,
-                          decoration: const InputDecoration(
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          ),
-                          items: statusOptions.map((status) {
-                            return DropdownMenuItem(
-                              value: status,
-                              child: Text(_getStatusLabel(status)),
-                            );
-                          }).toList(),
-                          onChanged: (value) {
-                            if (value != null && mounted) {
-                              setState(() {
-                                selectedStatus = value;
-                              });
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel'),
-                      ),
-                      ElevatedButton(
-                        onPressed: selectedStatus == shipment.status 
-                            ? null 
-                            : () {
-                                Navigator.pop(context);
-                                _updateShipmentStatus(shipment, selectedStatus);
-                              },
-                        child: const Text('Update'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _updateShipmentStatus(Shipment shipment, String newStatus) async {
-    try {
-      await _shipmentService.updateShipmentStatus(shipment.id, newStatus);
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Shipment status updated to ${_getStatusLabel(newStatus)}'),
-            backgroundColor: Theme.of(context).colorScheme.onSurface,
-          ),
-        );
-        
-        // Refresh the shipments list
-        _loadData();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update status: $e'),
-            backgroundColor: Color(0xFFFFA726),
-          ),
-        );
-      }
-    }
-  }
-
-  void _showDeleteConfirmation(Shipment shipment) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Shipment'),
-        content: const Text('Are you sure you want to delete this shipment? This action cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _deleteShipment(shipment.id);
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Color(0xFFFFA726)),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
     );
   }
 }

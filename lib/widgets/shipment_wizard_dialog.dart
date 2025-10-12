@@ -6,7 +6,6 @@ import '../models/supplier.dart';
 import '../models/customer.dart';
 import '../services/shipment_service.dart';
 import '../services/customer_service.dart';
-import '../services/inventory_service.dart';
 import '../pages/suppliers_page.dart';
 import '../pages/inventory_page.dart';
 
@@ -49,7 +48,6 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   final PageController _pageController = PageController();
   
   // Form data
-  String? _selectedInventoryId;
   String? _selectedSupplierId;
   String? _selectedCustomerId;
   String _selectedType = 'incoming';
@@ -57,21 +55,17 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   DateTime _shipmentDate = DateTime.now();
   bool _isLoading = false;
   
+  // Multiple items selection for new schema
+  final List<InventoryItem> _selectedItems = [];
+  bool _showItemSearch = false;
+  final Map<String, int> _itemQuantities = {}; // Track quantities for each item
+  
   // New customer form state
   bool _showNewCustomerForm = false;
   final TextEditingController _newCustomerNameController = TextEditingController();
   final TextEditingController _newCustomerContactController = TextEditingController();
   final GlobalKey<FormState> _newCustomerFormKey = GlobalKey<FormState>();
   bool _isCreatingCustomer = false;
-  
-  // New inventory item form state
-  bool _showNewInventoryForm = false;
-  final TextEditingController _newItemNameController = TextEditingController();
-  final TextEditingController _newInventoryNumberController = TextEditingController();
-  final TextEditingController _newQuantityController = TextEditingController();
-  final TextEditingController _newLowStockController = TextEditingController();
-  final GlobalKey<FormState> _newInventoryFormKey = GlobalKey<FormState>();
-  bool _isCreatingInventory = false;
   
   // Search functionality
   final TextEditingController _inventorySearchController = TextEditingController();
@@ -90,11 +84,6 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   List<InventoryItem> _allInventoryItems = [];
   List<Supplier> _allSuppliers = [];
   List<Customer> _allCustomers = [];
-  
-  // Validation state
-  bool _hasStockValidation = false;
-  String? _stockValidationMessage;
-  InventoryItem? _selectedInventoryItem;
 
   @override
   void initState() {
@@ -117,29 +106,13 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
     
     if (widget.shipment != null) {
       final shipment = widget.shipment!;
-      _selectedInventoryId = shipment.inventoryId;
       _selectedSupplierId = shipment.supplierId;
       _selectedCustomerId = shipment.customerId;
       _selectedType = shipment.type;
       _selectedStatus = shipment.status;
       _shipmentDate = shipment.shipmentDate;
       _quantityController.text = shipment.quantity.toString();
-      
-      // Set selected inventory item
-      if (_selectedInventoryId != null && _allInventoryItems.isNotEmpty) {
-        try {
-          _selectedInventoryItem = _allInventoryItems.firstWhere(
-            (item) => item.id == _selectedInventoryId,
-          );
-        } catch (e) {
-          // Item not found, reset selection
-          _selectedInventoryId = null;
-        }
-      }
     }
-    
-    // Add listener to quantity controller for real-time validation
-    _quantityController.addListener(_validateStock);
   }
 
   @override
@@ -148,10 +121,6 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
     _pageController.dispose();
     _newCustomerNameController.dispose();
     _newCustomerContactController.dispose();
-    _newItemNameController.dispose();
-    _newInventoryNumberController.dispose();
-    _newQuantityController.dispose();
-    _newLowStockController.dispose();
     _inventorySearchController.dispose();
     _customerSearchController.dispose();
     _supplierSearchController.dispose();
@@ -240,67 +209,20 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         return (_selectedType == 'incoming' && _selectedSupplierId != null) ||
                (_selectedType == 'outgoing' && _selectedCustomerId != null);
       case ShipmentWizardStep.inventory:
-        return _selectedInventoryId != null && _selectedInventoryId!.isNotEmpty;
+        return _selectedItems.isNotEmpty;
       case ShipmentWizardStep.details:
-        final quantityText = _quantityController.text;
-        if (quantityText.isEmpty) return false;
-        
-        final quantity = int.tryParse(quantityText);
-        if (quantity == null || quantity <= 0) return false;
-        
-        // For outgoing shipments, check stock availability
-        if (_selectedType == 'outgoing' && _selectedInventoryItem != null) {
-          return quantity <= _selectedInventoryItem!.quantity;
-        }
-        
-        return true;
+        // Since quantity field was removed, just check if we have required details
+        // In this case, status is required
+        return _selectedStatus.isNotEmpty;
       case ShipmentWizardStep.review:
         return true;
     }
   }
 
-  void _validateStock() {
-    if (_selectedInventoryItem == null || _selectedType != 'outgoing') {
-      setState(() {
-        _hasStockValidation = false;
-        _stockValidationMessage = null;
-      });
-      return;
-    }
-
-    final quantity = int.tryParse(_quantityController.text);
-    if (quantity == null) return;
-
-    setState(() {
-      _hasStockValidation = true;
-      if (quantity > _selectedInventoryItem!.quantity) {
-        _stockValidationMessage = 'Insufficient stock (${_selectedInventoryItem!.quantity} available)';
-      } else if (quantity == _selectedInventoryItem!.quantity) {
-        _stockValidationMessage = 'Warning: This will use all available stock';
-      } else {
-        _stockValidationMessage = 'Stock available (${_selectedInventoryItem!.quantity - quantity} remaining)';
-      }
-    });
-  }
-
-  void _onInventoryChanged(String? itemId) {
-    setState(() {
-      _selectedInventoryId = itemId;
-      if (itemId != null) {
-        _selectedInventoryItem = _allInventoryItems.firstWhere(
-          (item) => item.id == itemId,
-        );
-      } else {
-        _selectedInventoryItem = null;
-      }
-      _validateStock();
-    });
-  }
-
   Future<void> _save() async {
     // Validate that we have all required data
-    if (_selectedInventoryId == null) {
-      _showErrorSnackBar('Please select an inventory item');
+    if (_selectedItems.isEmpty) {
+      _showErrorSnackBar('Please select at least one inventory item');
       return;
     }
 
@@ -314,9 +236,11 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
       return;
     }
 
-    final quantity = int.tryParse(_quantityController.text);
-    if (quantity == null || quantity <= 0) {
-      _showErrorSnackBar('Please enter a valid quantity');
+    // Calculate total quantity from all selected items
+    final totalQuantity = _itemQuantities.values.fold<int>(0, (sum, quantity) => sum + quantity);
+    
+    if (totalQuantity <= 0) {
+      _showErrorSnackBar('Please set valid quantities for all items');
       return;
     }
 
@@ -324,36 +248,29 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
 
     try {
       if (widget.shipment == null) {
-        // Creating new shipment
-        if (_selectedType == 'outgoing') {
-          await widget.shipmentService.createOutgoingShipment(
-            inventoryId: _selectedInventoryId!,
-            customerId: _selectedCustomerId!,
-            quantity: quantity,
-            status: _selectedStatus,
-            shipmentDate: _shipmentDate,
-          );
-        } else {
-          await widget.shipmentService.createIncomingShipment(
-            inventoryId: _selectedInventoryId!,
-            supplierId: _selectedSupplierId!,
-            quantity: quantity,
-            status: _selectedStatus,
-            shipmentDate: _shipmentDate,
-          );
-        }
-      } else {
-        // Updating existing shipment - use the original generic method
-        await widget.shipmentService.updateShipment(
-          id: widget.shipment!.id,
-          inventoryId: _selectedInventoryId,
+        // Prepare items data for hybrid creation
+        final itemsData = _selectedItems.map((inventory) {
+          return {
+            'inventory': inventory,
+            'quantity': _itemQuantities[inventory.id] ?? 1,
+          };
+        }).toList();
+
+        // Creating new shipment with hybrid item tracking
+        await widget.shipmentService.createShipmentWithItems(
+          type: _selectedType,
           supplierId: _selectedSupplierId,
           customerId: _selectedCustomerId,
-          quantity: quantity,
-          type: _selectedType,
+          selectedItems: itemsData,
           status: _selectedStatus,
           shipmentDate: _shipmentDate,
         );
+      } else {
+        // Updating existing shipment - this would need to be implemented
+        // for multi-item support, but for now we'll show an error
+        _showErrorSnackBar('Editing multi-item shipments is not yet supported');
+        setState(() => _isLoading = false);
+        return;
       }
 
       widget.onSave();
@@ -1392,7 +1309,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Select Inventory Item',
+            'Select Inventory Items',
             style: GoogleFonts.roboto(
               fontSize: 18,
               fontWeight: FontWeight.w600,
@@ -1400,7 +1317,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Choose an inventory item for this shipment',
+            'Add items to this shipment',
             style: GoogleFonts.roboto(
               fontSize: 14,
               color: Colors.grey.shade600,
@@ -1408,59 +1325,36 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
           ),
           const SizedBox(height: 20),
           
-          // Search field for inventory items
-          TextField(
-            controller: _inventorySearchController,
-            decoration: InputDecoration(
-              labelText: 'Search Inventory Items',
-              hintText: 'Search by name or inventory number...',
-              prefixIcon: const Icon(Icons.search),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+          // Selected Items List
+          if (_selectedItems.isNotEmpty) ...[
+            Text(
+              'Selected Items (${_selectedItems.length})',
+              style: GoogleFonts.roboto(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
-              ),
-              suffixIcon: _inventorySearchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _inventorySearchController.clear();
-                    },
-                  )
-                : null,
             ),
-          ),
-          
-          // Search results
-          if (_showInventorySearchResults) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Container(
-              constraints: const BoxConstraints(maxHeight: 200),
               decoration: BoxDecoration(
                 border: Border.all(color: Colors.grey.shade300),
                 borderRadius: BorderRadius.circular(8),
-                color: Colors.white,
               ),
-              child: ListView.builder(
+              child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: _filteredInventoryItems.length,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _selectedItems.length,
+                separatorBuilder: (context, index) => Divider(height: 1, color: Colors.grey.shade200),
                 itemBuilder: (context, index) {
-                  final item = _filteredInventoryItems[index];
-                  final isSelected = _selectedInventoryId == item.id;
+                  final item = _selectedItems[index];
+                  final quantity = _itemQuantities[item.id] ?? 1;
                   return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     title: Text(
                       item.itemName,
                       style: GoogleFonts.roboto(
                         fontSize: 14,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                        color: isSelected ? Theme.of(context).colorScheme.primary : null,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     subtitle: Text(
@@ -1470,322 +1364,291 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                         color: Colors.grey.shade600,
                       ),
                     ),
-                    trailing: isSelected 
-                      ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
-                      : null,
-                    onTap: () {
-                      _onInventoryChanged(item.id);
-                      setState(() {
-                        _inventorySearchController.clear();
-                        _showInventorySearchResults = false;
-                      });
-                    },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Quantity controls
+                        IconButton(
+                          onPressed: quantity > 1 ? () {
+                            setState(() {
+                              _itemQuantities[item.id] = quantity - 1;
+                            });
+                          } : null,
+                          icon: const Icon(Icons.remove_circle_outline),
+                          iconSize: 20,
+                          color: quantity > 1 ? const Color(0xFF4DB6AC) : Colors.grey.shade400,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 60,
+                          child: TextFormField(
+                            initialValue: quantity.toString(),
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(4),
+                                borderSide: BorderSide(color: Colors.grey.shade300),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(4),
+                                borderSide: BorderSide(color: Colors.grey.shade300),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(4),
+                                borderSide: const BorderSide(color: Color(0xFF4DB6AC)),
+                              ),
+                            ),
+                            onChanged: (value) {
+                              final newQuantity = int.tryParse(value);
+                              if (newQuantity != null && newQuantity > 0) {
+                                setState(() {
+                                  _itemQuantities[item.id] = newQuantity;
+                                });
+                              }
+                            },
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return 'Required';
+                              }
+                              final quantity = int.tryParse(value);
+                              if (quantity == null || quantity < 1) {
+                                return 'Min 1';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _itemQuantities[item.id] = quantity + 1;
+                            });
+                          },
+                          icon: const Icon(Icons.add_circle_outline),
+                          iconSize: 20,
+                          color: const Color(0xFF4DB6AC),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 8),
+                        // Remove item button
+                        IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _selectedItems.removeAt(index);
+                              _itemQuantities.remove(item.id);
+                            });
+                          },
+                          icon: const Icon(Icons.delete_outline),
+                          iconSize: 20,
+                          color: const Color(0xFFFFA726),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),
             ),
+            const SizedBox(height: 20),
           ],
           
-          const SizedBox(height: 16),
-          
-          // Add New Item Button or Form (only for incoming shipments)
-          if (_selectedType == 'incoming') ...[
-            if (!_showNewInventoryForm) ...[
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    // Close the current dialog and navigate to inventory page
-                    Navigator.of(context).pop();
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (context) => const InventoryPage()),
-                    );
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add New Inventory Item'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                    side: BorderSide(color: Theme.of(context).colorScheme.primary),
-                    foregroundColor: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ),
-            ] else ...[
-            // New inventory item form
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade300),
-                borderRadius: BorderRadius.circular(8),
-                color: Colors.grey.shade50,
-              ),
-              child: Form(
-                key: _newInventoryFormKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.inventory_2, 
-                          color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Add New Inventory Item',
-                          style: GoogleFonts.roboto(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: () {
-                            setState(() {
-                              _showNewInventoryForm = false;
-                              _newItemNameController.clear();
-                              _newInventoryNumberController.clear();
-                              _newQuantityController.clear();
-                              _newLowStockController.clear();
-                            });
-                          },
-                          icon: const Icon(Icons.close),
-                          iconSize: 20,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    
-                    // Item name field
-                    TextFormField(
-                      controller: _newItemNameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Item Name *',
-                        border: OutlineInputBorder(),
-                        hintText: 'Enter item name',
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Item name is required';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    
-                    // Row for inventory number and quantity
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _newInventoryNumberController,
-                            decoration: const InputDecoration(
-                              labelText: 'Inventory Number *',
-                              border: OutlineInputBorder(),
-                              hintText: 'e.g., INV001',
-                            ),
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return 'Inventory number is required';
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _newQuantityController,
-                            decoration: const InputDecoration(
-                              labelText: 'Initial Quantity *',
-                              border: OutlineInputBorder(),
-                              hintText: '0',
-                            ),
-                            keyboardType: TextInputType.number,
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return 'Quantity is required';
-                              }
-                              if (int.tryParse(value) == null || int.parse(value) < 0) {
-                                return 'Enter a valid quantity';
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    
-                    // Low stock threshold
-                    TextFormField(
-                      controller: _newLowStockController,
-                      decoration: const InputDecoration(
-                        labelText: 'Low Stock Threshold *',
-                        border: OutlineInputBorder(),
-                        hintText: 'Alert when stock is below this number',
-                      ),
-                      keyboardType: TextInputType.number,
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Low stock threshold is required';
-                        }
-                        if (int.tryParse(value) == null || int.parse(value) < 0) {
-                          return 'Enter a valid threshold';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    
-                    // Action buttons
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () {
-                            setState(() {
-                              _showNewInventoryForm = false;
-                              _newItemNameController.clear();
-                              _newInventoryNumberController.clear();
-                              _newQuantityController.clear();
-                              _newLowStockController.clear();
-                            });
-                          },
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 12),
-                        ElevatedButton(
-                          onPressed: _isCreatingInventory ? null : _createNewInventoryItem,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Theme.of(context).colorScheme.primary,
-                            foregroundColor: Colors.white,
-                          ),
-                          child: _isCreatingInventory 
-                            ? const SizedBox(
-                                height: 16,
-                                width: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Create Item'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            ],
-          ],
-          
-          const SizedBox(height: 16),
-          
-          // Show selected item details (wider)
-          if (_selectedInventoryItem != null) ...[
-            Container(
+          // Add Item Button or Search Field
+          if (!_showItemSearch) ...[
+            SizedBox(
               width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _showItemSearch = true;
+                    _inventorySearchController.clear();
+                    _showInventorySearchResults = false;
+                  });
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Add Item'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Colors.white,
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Selected Item:',
-                    style: GoogleFonts.roboto(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Theme.of(context).colorScheme.primary,
+            ),
+          ] else ...[
+            // Search field for inventory items
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Search for an item to add',
+                  style: GoogleFonts.roboto(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _inventorySearchController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: 'Search Inventory Items',
+                    hintText: 'Search by name or inventory number...',
+                    prefixIcon: const Icon(Icons.search),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
+                    ),
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_inventorySearchController.text.isNotEmpty)
+                          IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _inventorySearchController.clear();
+                              setState(() {
+                                _showInventorySearchResults = false;
+                              });
+                            },
+                          ),
+                        IconButton(
+                          icon: const Icon(Icons.cancel),
+                          onPressed: () {
+                            setState(() {
+                              _showItemSearch = false;
+                              _inventorySearchController.clear();
+                              _showInventorySearchResults = false;
+                            });
+                          },
+                          tooltip: 'Cancel',
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _selectedInventoryItem!.itemName,
-                              style: GoogleFonts.roboto(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
+                  onChanged: (value) {
+                    _filterInventoryItems();
+                  },
+                ),
+                
+                // Search results
+                if (_showInventorySearchResults && _filteredInventoryItems.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 250),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(8),
+                      color: Colors.white,
+                    ),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _filteredInventoryItems.length,
+                      itemBuilder: (context, index) {
+                        final item = _filteredInventoryItems[index];
+                        final isAlreadySelected = _selectedItems.any((selected) => selected.id == item.id);
+                        return ListTile(
+                          title: Text(
+                            item.itemName,
+                            style: GoogleFonts.roboto(
+                              fontSize: 14,
+                              fontWeight: FontWeight.normal,
+                              color: isAlreadySelected ? Colors.grey.shade600 : null,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Inventory #: ${_selectedInventoryItem!.inventoryNumber}',
-                              style: GoogleFonts.roboto(
-                                fontSize: 14,
-                                color: Colors.grey.shade600,
-                              ),
+                          ),
+                          subtitle: Text(
+                            'Inventory #: ${item.inventoryNumber}${isAlreadySelected ? ' (Already added)' : ''}',
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
                             ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'Current Stock',
-                              style: GoogleFonts.roboto(
-                                fontSize: 12,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            Text(
-                              '${_selectedInventoryItem!.quantity} units',
-                              style: GoogleFonts.roboto(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: _selectedInventoryItem!.quantity > _selectedInventoryItem!.lowStockThreshold
-                                    ? Colors.green.shade700
-                                    : Colors.orange.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                          ),
+                          trailing: isAlreadySelected 
+                            ? Icon(Icons.check, color: Colors.green.shade600)
+                            : const Icon(Icons.add),
+                          enabled: !isAlreadySelected,
+                          onTap: isAlreadySelected ? null : () {
+                            setState(() {
+                              _selectedItems.add(item);
+                              _itemQuantities[item.id] = 1; // Default quantity
+                              _inventorySearchController.clear();
+                              _showInventorySearchResults = false;
+                              _showItemSearch = false; // Hide search after adding
+                            });
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ],
-              ),
+                
+                if (_showInventorySearchResults && _filteredInventoryItems.isEmpty && _inventorySearchController.text.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(8),
+                      color: Colors.grey.shade50,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.search_off, color: Colors.grey.shade600),
+                        const SizedBox(width: 12),
+                        Text(
+                          'No items found matching "${_inventorySearchController.text}"',
+                          style: GoogleFonts.roboto(
+                            fontSize: 14,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
           
-          // Stock validation message
-          if (_stockValidationMessage != null) ...[
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.orange.shade200),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.warning, color: Colors.orange.shade700, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _stockValidationMessage!,
-                      style: GoogleFonts.roboto(
-                        fontSize: 14,
-                        color: Colors.orange.shade700,
-                      ),
-                    ),
-                  ),
-                ],
+          const SizedBox(height: 16),
+          
+          // Add New Item Button (only for incoming shipments)
+          if (_selectedType == 'incoming' && !_showItemSearch) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  // Close the current dialog and navigate to inventory page
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pushReplacement(
+                    MaterialPageRoute(builder: (context) => const InventoryPage()),
+                  );
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Create New Inventory Item'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                  side: BorderSide(color: Theme.of(context).colorScheme.primary),
+                  foregroundColor: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
           ],
@@ -1821,102 +1684,6 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
             ),
             const SizedBox(height: 24),
             
-            // Quantity
-            TextFormField(
-              controller: _quantityController,
-              decoration: InputDecoration(
-                labelText: 'Quantity *',
-                border: const OutlineInputBorder(),
-                suffixIcon: _hasStockValidation && _selectedInventoryItem != null 
-                    ? Icon(
-                        _stockValidationMessage?.startsWith('Insufficient') == true 
-                            ? Icons.error 
-                            : (_stockValidationMessage?.startsWith('Warning') == true 
-                                ? Icons.warning 
-                                : Icons.check_circle),
-                        color: _stockValidationMessage?.startsWith('Insufficient') == true 
-                            ? Color(0xFFFFA726) 
-                            : (_stockValidationMessage?.startsWith('Warning') == true 
-                                ? Colors.orange 
-                                : Color(0xFF4DB6AC)),
-                        size: 20,
-                      )
-                    : null,
-              ),
-              keyboardType: TextInputType.number,
-              onChanged: (value) {
-                if (_selectedInventoryItem != null && _selectedType == 'outgoing') {
-                  _validateStock();
-                }
-              },
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Quantity is required';
-                }
-                final quantity = int.tryParse(value);
-                if (quantity == null || quantity <= 0) {
-                  return 'Please enter a valid quantity';
-                }
-                return null;
-              },
-            ),
-            
-            // Stock validation message
-            if (_stockValidationMessage != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: _stockValidationMessage!.startsWith('Insufficient') 
-                      ? Color(0xFFFFA726).withValues(alpha: 0.1) 
-                      : (_stockValidationMessage!.startsWith('Warning') 
-                          ? Colors.orange.shade50 
-                          : Color(0xFF4DB6AC).withValues(alpha: 0.1)),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: _stockValidationMessage!.startsWith('Insufficient') 
-                        ? Color(0xFFFFA726).withValues(alpha: 0.3) 
-                        : (_stockValidationMessage!.startsWith('Warning') 
-                            ? Colors.orange.shade200 
-                            : Color(0xFF4DB6AC).withValues(alpha: 0.3)),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _stockValidationMessage!.startsWith('Insufficient') 
-                          ? Icons.error 
-                          : (_stockValidationMessage!.startsWith('Warning') 
-                              ? Icons.warning 
-                              : Icons.info),
-                      size: 16,
-                      color: _stockValidationMessage!.startsWith('Insufficient') 
-                          ? Color(0xFFFFA726) 
-                          : (_stockValidationMessage!.startsWith('Warning') 
-                              ? Colors.orange.shade600 
-                              : Color(0xFF4DB6AC)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _stockValidationMessage!,
-                        style: GoogleFonts.roboto(
-                          fontSize: 12,
-                          color: _stockValidationMessage!.startsWith('Insufficient') 
-                              ? Color(0xFFFFA726) 
-                              : (_stockValidationMessage!.startsWith('Warning') 
-                                  ? Colors.orange.shade700 
-                                  : Color(0xFF4DB6AC)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            
-            const SizedBox(height: 16),
-
             // Status
             DropdownButtonFormField<String>(
               value: _selectedStatus,
@@ -2000,81 +1767,164 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
           ),
           const SizedBox(height: 20),
           
-          Column(
-            children: [
-              _buildReviewItem('Type', _selectedType == 'incoming' ? 'Incoming' : 'Outgoing'),
-              _buildReviewItem('Party', _getPartyName()),
-              _buildReviewItem('Inventory Item', _getInventoryName()),
-              _buildReviewItem('Quantity', _quantityController.text),
-              _buildReviewItem('Status', _selectedStatus),
-              _buildReviewItem('Date', '${_shipmentDate.day}/${_shipmentDate.month}/${_shipmentDate.year}'),
-            ],
+          // Main review card
+          Card(
+            elevation: 2,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Shipment header
+                  Row(
+                    children: [
+                      Icon(
+                        _selectedType == 'incoming' ? Icons.input : Icons.output,
+                        color: const Color(0xFF4DB6AC),
+                        size: 24,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${_selectedType == 'incoming' ? 'Incoming' : 'Outgoing'} Shipment',
+                        style: GoogleFonts.roboto(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF4DB6AC),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  
+                  // Shipment details
+                  _buildDetailRow('Party', _getPartyName()),
+                  _buildDetailRow('Status', _selectedStatus),
+                  _buildDetailRow('Date', '${_shipmentDate.day}/${_shipmentDate.month}/${_shipmentDate.year}'),
+                  _buildDetailRow('Total Items', '${_selectedItems.length}'),
+                  _buildDetailRow('Total Quantity', '${_itemQuantities.values.fold<int>(0, (sum, quantity) => sum + quantity)}'),
+                  
+                  const SizedBox(height: 20),
+                  const Divider(),
+                  const SizedBox(height: 16),
+                  
+                  // Selected items section
+                  Text(
+                    'Selected Items',
+                    style: GoogleFonts.roboto(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  
+                  // Items list
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _selectedItems.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = _selectedItems[index];
+                      final quantity = _itemQuantities[item.id] ?? 1;
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.inventory_2_outlined,
+                              color: Colors.grey.shade600,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.itemName,
+                                    style: GoogleFonts.roboto(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Inventory #: ${item.inventoryNumber}',
+                                    style: GoogleFonts.roboto(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Tracking: ${item.trackingType}',
+                                    style: GoogleFonts.roboto(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF4DB6AC),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                'Qty: $quantity',
+                                style: GoogleFonts.roboto(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildReviewItem(String label, String value) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade300),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth > 300;
-          
-          return isWide
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      label,
-                      style: GoogleFonts.roboto(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      value,
-                      style: GoogleFonts.roboto(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: GoogleFonts.roboto(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    value,
-                    style: GoogleFonts.roboto(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              );
-        },
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: GoogleFonts.roboto(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey.shade600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: GoogleFonts.roboto(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2093,18 +1943,6 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         return customer.name;
       } catch (e) {
         return 'Unknown Customer';
-      }
-    }
-    return 'Not selected';
-  }
-
-  String _getInventoryName() {
-    if (_selectedInventoryId != null) {
-      try {
-        final item = _allInventoryItems.firstWhere((i) => i.id == _selectedInventoryId);
-        return item.itemName;
-      } catch (e) {
-        return 'Item not found';
       }
     }
     return 'Not selected';
@@ -2219,54 +2057,4 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   }
 
   // Create new inventory item
-  Future<void> _createNewInventoryItem() async {
-    if (!_newInventoryFormKey.currentState!.validate()) return;
-    
-    setState(() => _isCreatingInventory = true);
-    
-    try {
-      final inventoryService = InventoryService();
-      final newItem = await inventoryService.createInventoryItem(
-        itemName: _newItemNameController.text.trim(),
-        inventoryNumber: _newInventoryNumberController.text.trim(),
-        quantity: int.parse(_newQuantityController.text.trim()),
-        lowStockThreshold: int.parse(_newLowStockController.text.trim()),
-      );
-      
-      // Add to local list and select it
-      setState(() {
-        _allInventoryItems.add(newItem);
-        _filteredInventoryItems.add(newItem); // Also add to filtered list
-        _selectedInventoryId = newItem.id;
-        _selectedInventoryItem = newItem;
-        _showNewInventoryForm = false;
-        _newItemNameController.clear();
-        _newInventoryNumberController.clear();
-        _newQuantityController.clear();
-        _newLowStockController.clear();
-      });
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Item "${newItem.itemName}" created successfully!'),
-            backgroundColor: Color(0xFF4DB6AC),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to create inventory item: $e'),
-            backgroundColor: Color(0xFFFFA726),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isCreatingInventory = false);
-      }
-    }
-  }
 }

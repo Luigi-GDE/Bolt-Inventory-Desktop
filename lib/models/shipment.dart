@@ -1,22 +1,15 @@
-import 'shipment_item.dart';
-
 class Shipment {
   final String id;
   final String? supplierId;
   final String? customerId;
   final int quantity;
-  final String type; // 'incoming' or 'outgoing'
-  final String status; // 'pending', 'in_transit', 'arrived', 'processing', 'complete', 'preparing', 'delivered', 'cancelled'
+  final String type;
+  final String status;
   final DateTime shipmentDate;
   final DateTime createdAt;
-
-  // Additional fields for display
   final String? supplierName;
   final String? customerName;
   final DateTime? expectedDeliveryDate;
-  
-  // Items in this shipment
-  final List<ShipmentItem> items;
 
   Shipment({
     required this.id,
@@ -30,10 +23,14 @@ class Shipment {
     this.supplierName,
     this.customerName,
     this.expectedDeliveryDate,
-    this.items = const [],
   });
 
-  // Convert from Supabase JSON to Shipment object
+  // Backward compatibility getters
+  String? get inventoryId => null;
+  String? get itemName => 'Multiple Items';
+  String get itemsSummary => 'Mixed Items ($quantity)';
+  List<String> get items => ['Multiple Items'];
+
   factory Shipment.fromJson(Map<String, dynamic> json) {
     return Shipment(
       id: json['id'] as String,
@@ -49,13 +46,9 @@ class Shipment {
       expectedDeliveryDate: json['expected_delivery_date'] != null 
           ? DateTime.parse(json['expected_delivery_date'] as String)
           : null,
-      items: (json['shipment_items'] as List<dynamic>?)
-          ?.map((item) => ShipmentItem.fromJson(item as Map<String, dynamic>))
-          .toList() ?? const [],
     );
   }
 
-  // Convert Shipment object to JSON for Supabase
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -69,7 +62,6 @@ class Shipment {
     };
   }
 
-  // For creating new shipments (without ID and created_at)
   Map<String, dynamic> toInsertJson() {
     return {
       'supplier_id': supplierId,
@@ -81,7 +73,6 @@ class Shipment {
     };
   }
 
-  // Create a copy with updated fields
   Shipment copyWith({
     String? id,
     String? supplierId,
@@ -94,7 +85,6 @@ class Shipment {
     String? supplierName,
     String? customerName,
     DateTime? expectedDeliveryDate,
-    List<ShipmentItem>? items,
   }) {
     return Shipment(
       id: id ?? this.id,
@@ -108,34 +98,12 @@ class Shipment {
       supplierName: supplierName ?? this.supplierName,
       customerName: customerName ?? this.customerName,
       expectedDeliveryDate: expectedDeliveryDate ?? this.expectedDeliveryDate,
-      items: items ?? this.items,
     );
-  }
-
-  bool get isIncoming => type == 'incoming';
-  bool get isOutgoing => type == 'outgoing';
-  bool get isPending => status == 'pending';
-  bool get isArrived => status == 'arrived';
-  bool get isDelivered => status == 'delivered';
-
-  // Helper getters
-  String get itemsDescription {
-    if (items.isEmpty) return 'No items';
-    if (items.length == 1) return items.first.itemName;
-    return '${items.length} different items';
-  }
-
-  int get totalItemsQuantity {
-    return items.fold(0, (sum, item) => sum + item.quantity);
-  }
-
-  List<String> get uniqueItemNames {
-    return items.map((item) => item.itemName).toSet().toList();
   }
 
   @override
   String toString() {
-    return 'Shipment(id: $id, type: $type, status: $status, quantity: $quantity, items: ${items.length})';
+    return 'Shipment(id: $id, type: $type, status: $status)';
   }
 
   @override
@@ -147,9 +115,7 @@ class Shipment {
         other.customerId == customerId &&
         other.quantity == quantity &&
         other.type == type &&
-        other.status == status &&
-        other.shipmentDate == shipmentDate &&
-        other.createdAt == createdAt;
+        other.status == status;
   }
 
   @override
@@ -159,8 +125,6 @@ class Shipment {
         customerId.hashCode ^
         quantity.hashCode ^
         type.hashCode ^
-        status.hashCode ^
-        shipmentDate.hashCode ^
-        createdAt.hashCode;
+        status.hashCode;
   }
 }
