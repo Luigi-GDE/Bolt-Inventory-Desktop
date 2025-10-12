@@ -14,11 +14,10 @@ class InventoryPage extends StatefulWidget {
   State<InventoryPage> createState() => _InventoryPageState();
 }
 
-class _InventoryPageState extends State<InventoryPage> with TickerProviderStateMixin {
+class _InventoryPageState extends State<InventoryPage> {
   final InventoryService _inventoryService = InventoryService();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  late TabController _tabController;
   
   List<InventoryItem> _inventoryItems = [];
   List<InventoryItem> _cachedItems = [];
@@ -45,28 +44,16 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
   String? _selectedLocationFilter;
   bool _isCardView = true;
   
-  // Individual Items tab filter
-  InventoryItem? _selectedInventoryForDetails;
+  // Individual items view state
+  bool _showingIndividualItems = false;
+  InventoryItem? _selectedInventoryForIndividualItems;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(_onTabChanged);
     _loadInitialData();
     _searchController.addListener(_onSearchChanged);
     _scrollController.addListener(_onScroll);
-  }
-
-  void _onTabChanged() {
-    // Clear the selected inventory when switching back to Stock Overview tab
-    if (_tabController.index == 0 && _selectedInventoryForDetails != null) {
-      if (mounted) {
-        setState(() {
-          _selectedInventoryForDetails = null;
-        });
-      }
-    }
   }
 
   @override
@@ -74,7 +61,6 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
     _saveScrollPosition();
     _searchController.dispose();
     _scrollController.dispose();
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -130,13 +116,36 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
     }
   }
 
-  void _switchToIndividualItemsTab(InventoryItem item) {
+  void _navigateToIndividualItems(InventoryItem item) {
     if (mounted) {
       setState(() {
-        _selectedInventoryForDetails = item;
+        _showingIndividualItems = true;
+        _selectedInventoryForIndividualItems = item;
       });
-      _tabController.animateTo(1); // Switch to Individual Items tab (index 1)
     }
+  }
+  
+  void _returnToInventoryList() {
+    if (mounted) {
+      setState(() {
+        _showingIndividualItems = false;
+        _selectedInventoryForIndividualItems = null;
+      });
+      // Refresh inventory data when returning
+      _clearCacheAndReload();
+    }
+  }
+
+  Widget _buildIndividualItemsPage() {
+    if (_selectedInventoryForIndividualItems == null) {
+      return const Center(child: Text('No inventory item selected'));
+    }
+
+    return ItemDetailManagementPage(
+      parentInventory: _selectedInventoryForIndividualItems,
+      onInventoryChanged: _returnToInventoryList,
+      onBack: _returnToInventoryList,
+    );
   }
 
   void _resetPagination() {
@@ -389,11 +398,6 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
         }
       }
     }
-  }
-
-  Future<void> _navigateToItemManagement(InventoryItem item) async {
-    // Switch to the Individual Items tab and filter for this specific item
-    _switchToIndividualItemsTab(item);
   }
 
   Widget _buildCompactStat({
@@ -915,6 +919,8 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
   }
 
   Widget _buildInventoryCard(InventoryItem item) {
+    final isPerItemTracking = item.trackingType == 'per_item';
+    
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -931,7 +937,8 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => _showEditInventoryDialog(item),
+          // Only make tappable if it's per-item tracking
+          onTap: isPerItemTracking ? () => _navigateToIndividualItems(item) : null,
           borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -949,7 +956,7 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
                             style: GoogleFonts.roboto(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Colors.grey.shade800,
+                              color: const Color(0xFF0D47A1),
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -988,7 +995,40 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
+                    
+                    // Stock level section (mobile-inspired grey background)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.inventory_2_outlined,
+                            size: 16,
+                            color: item.isLowStock 
+                                ? const Color(0xFFFFA726) 
+                                : const Color(0xFF4DB6AC),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isPerItemTracking 
+                                  ? "${item.quantity} individual items"
+                                  : "${item.quantity} units in stock",
+                              style: GoogleFonts.roboto(
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF0D47A1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     
                     // Inventory number with tracking type indicator
                     Row(
@@ -1008,215 +1048,104 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
                           ),
                         ),
                         const SizedBox(width: 8),
-                        if (item.trackingType == 'per_item')
+                        if (isPerItemTracking)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFA726).withValues(alpha: 0.15),
+                              color: const Color(0xFF4DB6AC).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: const Color(0xFFFFA726).withValues(alpha: 0.4),
+                                color: const Color(0xFF4DB6AC).withValues(alpha: 0.4),
                                 width: 1,
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.qr_code,
-                                  size: 10,
-                                  color: const Color(0xFFFFA726),
-                                ),
-                                const SizedBox(width: 2),
-                                Text(
-                                  'QR',
-                                  style: GoogleFonts.roboto(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                    color: const Color(0xFFFFA726),
-                                  ),
-                                ),
-                              ],
+                            child: const Icon(
+                              Icons.qr_code,
+                              color: Color(0xFF4DB6AC),
+                              size: 14,
                             ),
                           ),
                       ],
                     ),
                     const SizedBox(height: 12),
                     
-                    // Stock level without progress bar
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.inventory_2_outlined,
-                            size: 16,
-                            color: Colors.grey.shade600,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  "${item.quantity} units in stock",
-                                  style: GoogleFonts.roboto(
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey.shade800,
-                                  ),
-                                ),
-                                if (item.isLowStock)
-                                  Text(
-                                    "Below threshold of ${item.lowStockThreshold}",
-                                    style: GoogleFonts.roboto(
-                                      fontSize: 12,
-                                      color: const Color(0xFFFFA726),
-                                    ),
-                                  ),
-                              ],
+                    // Location info
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined, 
+                          size: 14, 
+                          color: Colors.grey.shade500
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            item.locationName ?? 'N/A',
+                            style: GoogleFonts.roboto(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
                             ),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    
-                    // Supplier and Location
-                    if (item.supplierName != null) ...[
-                      Row(
-                        children: [
-                          Icon(Icons.business_outlined, size: 14, color: Colors.grey.shade500),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              item.supplierName!,
-                              style: GoogleFonts.roboto(
-                                fontSize: 11,
-                                color: Colors.grey.shade600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    
-                    if (item.locationName != null) ...[
-                      Row(
-                        children: [
-                          Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade500),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              item.locationName!,
-                              style: GoogleFonts.roboto(
-                                fontSize: 11,
-                                color: Colors.grey.shade600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
                     
                     // Add some space at the bottom to avoid overlap with the menu
                     const SizedBox(height: 40),
                   ],
                 ),
                 
-                // Bottom action buttons - Manage Items (left) and Three-dot menu (right)
+                // Three-dot menu (bottom right) - always visible but positioned to not interfere with card tap
                 Positioned(
                   bottom: 0,
-                  left: 0,
                   right: 0,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Manage Items button for per_item tracking (left side)
-                      if (item.trackingType == 'per_item')
-                        ElevatedButton.icon(
-                          onPressed: () => _navigateToItemManagement(item),
-                          icon: Icon(
-                            Icons.qr_code, 
-                            size: 14,
-                            color: Colors.white,
-                          ),
-                          label: Text(
-                            'Manage',
-                            style: GoogleFonts.roboto(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                  child: PopupMenuButton<String>(
+                    onSelected: (value) {
+                      if (value == 'edit') {
+                        _showEditInventoryDialog(item);
+                      } else if (value == 'delete') {
+                        _deleteInventoryItem(item);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem<String>(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.edit_rounded, 
+                              size: 16, 
+                              color: Theme.of(context).colorScheme.primary,
                             ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Theme.of(context).colorScheme.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                            minimumSize: const Size(0, 32),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                        )
-                      else
-                        const SizedBox.shrink(), // Empty space when no manage button
-                      
-                      // Three-dot menu (right side)
-                      PopupMenuButton<String>(
-                        onSelected: (value) {
-                          if (value == 'edit') {
-                            _showEditInventoryDialog(item);
-                          } else if (value == 'delete') {
-                            _deleteInventoryItem(item);
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          PopupMenuItem<String>(
-                            value: 'edit',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.edit_rounded, 
-                                  size: 16, 
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                const Text('Edit Item'),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem<String>(
-                            value: 'delete',
-                            child: Row(
-                              children: [
-                                const Icon(Icons.delete_rounded, size: 16, color: Color(0xFFE65100)),
-                                const SizedBox(width: 8),
-                                const Text('Delete Item'),
-                              ],
-                            ),
-                          ),
-                        ],
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.more_vert,
-                            size: 16,
-                            color: Colors.grey.shade600,
-                          ),
+                            const SizedBox(width: 8),
+                            const Text('Edit Item'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.delete_rounded, size: 16, color: Color(0xFFE65100)),
+                            const SizedBox(width: 8),
+                            const Text('Delete Item'),
+                          ],
                         ),
                       ),
                     ],
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.more_vert,
+                        size: 16,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1324,20 +1253,23 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
                     return const InventoryLoadMoreSkeleton(isTableView: true);
                   }
                   final item = _filteredItems[index];
-                return Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Colors.grey.shade200,
-                        width: 1,
+                  final isPerItemTracking = item.trackingType == 'per_item';
+                return InkWell(
+                  onTap: isPerItemTracking ? () => _navigateToIndividualItems(item) : null,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Colors.grey.shade200,
+                          width: 1,
+                        ),
                       ),
+                      color: item.isLowStock 
+                          ? const Color(0xFFE65100).withValues(alpha: 0.05)
+                          : null,
                     ),
-                    color: item.isLowStock 
-                        ? const Color(0xFFE65100).withValues(alpha: 0.05)
-                        : null,
-                  ),
-                  child: Row(
+                    child: Row(
                     children: [
                       Expanded(
                         flex: 3,
@@ -1434,32 +1366,11 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            if (item.trackingType == 'per_item')
-                              Tooltip(
-                                message: "Manage Items",
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: IconButton(
-                                    onPressed: () => _navigateToItemManagement(item),
-                                    icon: const Icon(Icons.qr_code_rounded, size: 18),
-                                    color: Theme.of(context).colorScheme.primary,
-                                    padding: const EdgeInsets.all(8),
-                                    constraints: const BoxConstraints(
-                                      minWidth: 36,
-                                      minHeight: 36,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (item.trackingType == 'per_item') const SizedBox(width: 8),
                             Tooltip(
                               message: "Edit Item",
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                                  color: Colors.grey.shade100,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: IconButton(
@@ -1517,6 +1428,7 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
                       ),
                     ],
                   ),
+                  ),
                 );
               },
             ),
@@ -1562,51 +1474,11 @@ class _InventoryPageState extends State<InventoryPage> with TickerProviderStateM
               ),
             ),
           
-          // Tab Bar
-          Container(
-            color: Colors.white,
-            child: TabBar(
-              controller: _tabController,
-              labelColor: Theme.of(context).colorScheme.primary,
-              unselectedLabelColor: Colors.grey.shade600,
-              indicatorColor: Theme.of(context).colorScheme.primary,
-              dividerColor: Colors.transparent,
-              labelStyle: GoogleFonts.roboto(
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
-              unselectedLabelStyle: GoogleFonts.roboto(
-                fontWeight: FontWeight.w500,
-                fontSize: 14,
-              ),
-              tabs: const [
-                Tab(
-                  icon: Icon(Icons.inventory_2),
-                  text: "Stock Overview",
-                ),
-                Tab(
-                  icon: Icon(Icons.qr_code_scanner),
-                  text: "Individual Items",
-                ),
-              ],
-            ),
-          ),
-          
-          // Tab Content
+          // Main Content
           Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                // Stock Overview Tab
-                _buildInventoryPage(),
-                
-                // Individual Items Tab
-                ItemDetailManagementPage(
-                  parentInventory: _selectedInventoryForDetails,
-                  onInventoryChanged: () => _clearCacheAndReload(),
-                ),
-              ],
-            ),
+            child: _showingIndividualItems 
+                ? _buildIndividualItemsPage()
+                : _buildInventoryPage(),
           ),
         ],
       ),

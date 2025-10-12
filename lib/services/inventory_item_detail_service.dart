@@ -56,7 +56,6 @@ class InventoryItemDetailService {
   Future<InventoryItemDetail> createItem({
     required String inventoryId,
     String? serialNumber,
-    String? barcode,
     String? qrCode,
     ItemStatus status = ItemStatus.inStock,
   }) async {
@@ -65,7 +64,6 @@ class InventoryItemDetailService {
         id: '',
         inventoryId: inventoryId,
         serialNumber: serialNumber,
-        barcode: barcode,
         qrCode: qrCode,
         status: status,
         createdAt: DateTime.now(),
@@ -134,13 +132,13 @@ class InventoryItemDetailService {
   }
 
   String generateQrCodeContent(InventoryItemDetail item) {
-    return 'BOLT_INV:${item.id}:${item.inventoryId}:${item.serialNumber ?? ''}';
+    // Generate simple QR code format: inventory_id:item_id
+    return '${item.inventoryId}:${item.id}';
   }
 
   Future<List<InventoryItemDetail>> bulkCreateItems({
     required String inventoryId,
     required int quantity,
-    String? barcodePrefix,
     String? serialNumberPrefix,
     bool generateQrCodes = true,
   }) async {
@@ -149,13 +147,13 @@ class InventoryItemDetailService {
       
       for (int i = 1; i <= quantity; i++) {
         final serialNumber = serialNumberPrefix != null ? '$serialNumberPrefix-${i.toString().padLeft(4, '0')}' : null;
-        final barcode = barcodePrefix != null ? '$barcodePrefix-${i.toString().padLeft(4, '0')}' : null;
-        final qrCode = generateQrCodes ? 'BOLT_INV:$inventoryId:${serialNumber ?? i}' : null;
+        // Generate a temporary ID for QR code generation
+        final tempItemId = '${DateTime.now().millisecondsSinceEpoch}-$i';
+        final qrCode = generateQrCodes ? '$inventoryId:$tempItemId' : null; // Format: inventory_id:item_id
         
         items.add({
           'inventory_id': inventoryId,
           'serial_number': serialNumber,
-          'barcode': barcode,
           'qr_code': qrCode,
           'status': ItemStatus.inStock.value,
           'created_at': DateTime.now().toIso8601String(),

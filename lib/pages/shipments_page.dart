@@ -17,7 +17,7 @@ class ShipmentsPage extends StatefulWidget {
   State<ShipmentsPage> createState() => _ShipmentsPageState();
 }
 
-class _ShipmentsPageState extends State<ShipmentsPage> {
+class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateMixin {
   final ShipmentService _shipmentService = ShipmentService();
   final InventoryService _inventoryService = InventoryService();
   final SupplierService _supplierService = SupplierService();
@@ -25,28 +25,32 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
+  late TabController _tabController;
+
   List<Shipment> _shipments = [];
-  List<Shipment> _filteredShipments = [];
   List<InventoryItem> _inventoryItems = [];
   List<Supplier> _suppliers = [];
   List<Customer> _customers = [];
   bool _isLoading = true;
   
   // Filter states
-  String? _selectedTypeFilter; // 'incoming' or 'outgoing'
+  String? _selectedTypeFilter; // 'incoming', 'outgoing', or null for all
   String? _selectedStatusFilter;
-  String? _selectedSupplierFilter;
-  String? _selectedCustomerFilter;
+  DateTime? _startDateFilter;
+  DateTime? _endDateFilter;
+  String _sortOrder = 'newest'; // 'newest', 'oldest', 'name_asc', 'name_desc'
 
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 3, vsync: this); // 3 tabs: Incoming, Outgoing, Completed
     _searchController.addListener(_onSearchChanged);
     _loadData();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -54,7 +58,9 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
 
   Future<void> _loadData() async {
     try {
-      setState(() => _isLoading = true);
+      if (mounted) {
+        setState(() => _isLoading = true);
+      }
       
       final results = await Future.wait([
         _shipmentService.getAllShipments(),
@@ -63,18 +69,18 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
         _customerService.getAllCustomers(),
       ]);
       
-      setState(() {
-        _shipments = results[0] as List<Shipment>;
-        _inventoryItems = results[1] as List<InventoryItem>;
-        _suppliers = results[2] as List<Supplier>;
-        _customers = results[3] as List<Customer>;
-        _isLoading = false;
-      });
-      
-      _applyFilters();
-    } catch (e) {
-      setState(() => _isLoading = false);
       if (mounted) {
+        setState(() {
+          _shipments = results[0] as List<Shipment>;
+          _inventoryItems = results[1] as List<InventoryItem>;
+          _suppliers = results[2] as List<Supplier>;
+          _customers = results[3] as List<Customer>;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error loading data: $e')),
         );
@@ -83,25 +89,100 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
   }
 
   void _onSearchChanged() {
-    _applyFilters();
+    if (mounted) {
+      setState(() {
+        // Trigger rebuild for tab content to apply new search filters
+      });
+    }
   }
 
-  void _applyFilters() {
-    List<Shipment> filtered = List.from(_shipments);
+  // Get shipments by category for tabs
+  List<Shipment> _getIncomingShipments() {
+    return _shipments.where((shipment) => 
+      shipment.type == 'incoming' && 
+      shipment.status != 'completed' && 
+      shipment.status != 'cancelled' &&
+      shipment.status != 'delivered' &&
+      shipment.status != 'complete'
+    ).toList();
+  }
+
+  List<Shipment> _getOutgoingShipments() {
+    return _shipments.where((shipment) => 
+      shipment.type == 'outgoing' && 
+      shipment.status != 'completed' && 
+      shipment.status != 'cancelled' &&
+      shipment.status != 'delivered' &&
+      shipment.status != 'complete'
+    ).toList();
+  }
+
+  List<Shipment> _getCompletedShipments() {
+    return _shipments.where((shipment) => 
+      shipment.status == 'completed' || 
+      shipment.status == 'cancelled' ||
+      shipment.status == 'delivered' ||
+      shipment.status == 'complete'
+    ).toList();
+  }
+
+  // Apply search and filters to a specific shipment list
+  List<Shipment> _applyFiltersToList(List<Shipment> shipments) {
+    List<Shipment> filtered = List.from(shipments);
     
     // Apply search filter
-    final searchTerm = _searchController.text.trim().toLowerCase();
-    if (searchTerm.isNotEmpty) {
+    if (_searchController.text.isNotEmpty) {
+      final searchTerm = _searchController.text.toLowerCase();
       filtered = filtered.where((shipment) {
-        return (shipment.itemName?.toLowerCase().contains(searchTerm) ?? false) ||
-               (shipment.supplierName?.toLowerCase().contains(searchTerm) ?? false) ||
-               (shipment.customerName?.toLowerCase().contains(searchTerm) ?? false) ||
+        // Get supplier name - try shipment's direct field first, then lookup
+        String supplierName = 'Unknown Supplier';
+        if (shipment.supplierName != null && shipment.supplierName!.isNotEmpty) {
+          supplierName = shipment.supplierName!;
+        } else {
+          final supplier = _suppliers.firstWhere(
+            (s) => s.id == shipment.supplierId,
+            orElse: () => Supplier(
+              id: '', 
+              name: 'Unknown Supplier', 
+              contactInfo: null, 
+              createdAt: DateTime.now()
+            ),
+          );
+          supplierName = supplier.name;
+        }
+        
+        // Get customer name - try shipment's direct field first, then lookup
+        String customerName = 'Unknown Customer';
+        if (shipment.customerName != null && shipment.customerName!.isNotEmpty) {
+          customerName = shipment.customerName!;
+        } else {
+          final customer = _customers.firstWhere(
+            (c) => c.id == shipment.customerId,
+            orElse: () => Customer(
+              id: '', 
+              name: 'Unknown Customer', 
+              contactInfo: null, 
+              createdAt: DateTime.now()
+            ),
+          );
+          customerName = customer.name;
+        }
+        
+        // Get item name from shipment items
+        String itemName = shipment.itemsSummary;
+        
+        // Search across multiple fields
+        return shipment.id.toLowerCase().contains(searchTerm) ||
+               supplierName.toLowerCase().contains(searchTerm) ||
+               customerName.toLowerCase().contains(searchTerm) ||
+               itemName.toLowerCase().contains(searchTerm) ||
+               _getStatusLabel(shipment.status).toLowerCase().contains(searchTerm) ||
                shipment.type.toLowerCase().contains(searchTerm) ||
-               _getStatusLabel(shipment.status).toLowerCase().contains(searchTerm);
+               shipment.quantity.toString().contains(searchTerm);
       }).toList();
     }
     
-    // Apply type filter
+    // Apply shipment type filter
     if (_selectedTypeFilter != null) {
       filtered = filtered.where((shipment) => shipment.type == _selectedTypeFilter).toList();
     }
@@ -111,106 +192,526 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
       filtered = filtered.where((shipment) => shipment.status == _selectedStatusFilter).toList();
     }
     
-    // Apply supplier filter
-    if (_selectedSupplierFilter != null) {
-      filtered = filtered.where((shipment) => shipment.supplierId == _selectedSupplierFilter).toList();
+    // Apply date range filter
+    if (_startDateFilter != null || _endDateFilter != null) {
+      filtered = filtered.where((shipment) {
+        // Use shipment date for filtering (more relevant than created date)
+        final shipmentDate = shipment.shipmentDate;
+        
+        // Normalize dates to start of day for accurate comparison
+        final shipmentDay = DateTime(shipmentDate.year, shipmentDate.month, shipmentDate.day);
+        
+        bool passesStartDate = true;
+        bool passesEndDate = true;
+        
+        if (_startDateFilter != null) {
+          final startDay = DateTime(_startDateFilter!.year, _startDateFilter!.month, _startDateFilter!.day);
+          passesStartDate = shipmentDay.isAtSameMomentAs(startDay) || shipmentDay.isAfter(startDay);
+        }
+        
+        if (_endDateFilter != null) {
+          final endDay = DateTime(_endDateFilter!.year, _endDateFilter!.month, _endDateFilter!.day);
+          passesEndDate = shipmentDay.isAtSameMomentAs(endDay) || shipmentDay.isBefore(endDay);
+        }
+        
+        return passesStartDate && passesEndDate;
+      }).toList();
     }
     
-    // Apply customer filter
-    if (_selectedCustomerFilter != null) {
-      filtered = filtered.where((shipment) => shipment.customerId == _selectedCustomerFilter).toList();
-    }
-    
-    setState(() {
-      _filteredShipments = filtered;
+    // Apply sorting
+    filtered.sort((a, b) {
+      switch (_sortOrder) {
+        case 'oldest':
+          return a.createdAt.compareTo(b.createdAt);
+        case 'name_asc':
+          final aSupplier = _suppliers.firstWhere(
+            (s) => s.id == a.supplierId,
+            orElse: () => Supplier(id: '', name: '', contactInfo: null, createdAt: DateTime.now()),
+          );
+          final bSupplier = _suppliers.firstWhere(
+            (s) => s.id == b.supplierId,
+            orElse: () => Supplier(id: '', name: '', contactInfo: null, createdAt: DateTime.now()),
+          );
+          return aSupplier.name.toLowerCase().compareTo(bSupplier.name.toLowerCase());
+        case 'name_desc':
+          final aSupplier = _suppliers.firstWhere(
+            (s) => s.id == a.supplierId,
+            orElse: () => Supplier(id: '', name: '', contactInfo: null, createdAt: DateTime.now()),
+          );
+          final bSupplier = _suppliers.firstWhere(
+            (s) => s.id == b.supplierId,
+            orElse: () => Supplier(id: '', name: '', contactInfo: null, createdAt: DateTime.now()),
+          );
+          return bSupplier.name.toLowerCase().compareTo(aSupplier.name.toLowerCase());
+        case 'newest':
+        default:
+          return b.createdAt.compareTo(a.createdAt);
+      }
     });
+    
+    return filtered;
+  }
+
+  int _getActiveFilterCount() {
+    int count = 0;
+    if (_selectedTypeFilter != null) count++;
+    if (_selectedStatusFilter != null) count++;
+    if (_startDateFilter != null) count++;
+    if (_endDateFilter != null) count++;
+    if (_sortOrder != 'newest') count++;
+    return count;
+  }
+
+  String _formatDate(DateTime date) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   void _showFilterDialog() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Filter Shipments'),
-        content: SizedBox(
-          width: 300,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 500,
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.8,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Type filter
-              DropdownButtonFormField<String>(
-                value: _selectedTypeFilter,
-                decoration: const InputDecoration(
-                  labelText: 'Shipment Type',
-                  border: OutlineInputBorder(),
+              // Header
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
+                  ),
                 ),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('All Types')),
-                  const DropdownMenuItem(value: 'incoming', child: Text('Incoming')),
-                  const DropdownMenuItem(value: 'outgoing', child: Text('Outgoing')),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _selectedTypeFilter = value;
-                  });
-                },
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.tune,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 24,
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      'Filter & Sort Shipments',
+                      style: GoogleFonts.roboto(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: Icon(
+                        Icons.close,
+                        color: Colors.grey.shade600,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        shape: const CircleBorder(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
               
-              // Status filter
-              DropdownButtonFormField<String>(
-                value: _selectedStatusFilter,
-                decoration: const InputDecoration(
-                  labelText: 'Status',
-                  border: OutlineInputBorder(),
+              // Content
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Shipment Type Filter Section
+                      _buildFilterSection(
+                        'Shipment Type',
+                        Icons.swap_horiz_outlined,
+                        DropdownButtonFormField<String>(
+                          value: _selectedTypeFilter,
+                          decoration: InputDecoration(
+                            hintText: 'Select type',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: null, child: Text('All Types')),
+                            DropdownMenuItem(value: 'incoming', child: Text('Incoming')),
+                            DropdownMenuItem(value: 'outgoing', child: Text('Outgoing')),
+                          ],
+                          onChanged: (value) {
+                            if (mounted) {
+                              setState(() {
+                                _selectedTypeFilter = value;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      
+                      const SizedBox(height: 24),
+                      
+                      // Status Filter Section
+                      _buildFilterSection(
+                        'Status',
+                        Icons.flag_outlined,
+                        DropdownButtonFormField<String>(
+                          value: _selectedStatusFilter,
+                          decoration: InputDecoration(
+                            hintText: 'Select status',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          ),
+                          items: [
+                            const DropdownMenuItem(value: null, child: Text('All Statuses')),
+                            const DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                            const DropdownMenuItem(value: 'preparing', child: Text('Preparing')),
+                            const DropdownMenuItem(value: 'in_transit', child: Text('In Transit')),
+                            const DropdownMenuItem(value: 'arrived', child: Text('Arrived')),
+                            const DropdownMenuItem(value: 'processing', child: Text('Processing')),
+                            const DropdownMenuItem(value: 'delivered', child: Text('Delivered')),
+                            const DropdownMenuItem(value: 'complete', child: Text('Complete')),
+                            const DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
+                          ],
+                          onChanged: (value) {
+                            if (mounted) {
+                              setState(() {
+                                _selectedStatusFilter = value;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      
+                      const SizedBox(height: 24),
+                      
+                      // Date Range Filter Section
+                      _buildFilterSection(
+                        'Date Range',
+                        Icons.calendar_today_outlined,
+                        Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () => _selectDate(context, true),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(color: Colors.grey.shade300),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.date_range, color: Colors.grey.shade600, size: 20),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _startDateFilter != null 
+                                                ? _formatDate(_startDateFilter!)
+                                                : 'Start Date',
+                                            style: GoogleFonts.roboto(
+                                              color: _startDateFilter != null ? Colors.black : Colors.grey.shade600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () => _selectDate(context, false),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(color: Colors.grey.shade300),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.date_range, color: Colors.grey.shade600, size: 20),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _endDateFilter != null 
+                                                ? _formatDate(_endDateFilter!)
+                                                : 'End Date',
+                                            style: GoogleFonts.roboto(
+                                              color: _endDateFilter != null ? Colors.black : Colors.grey.shade600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_startDateFilter != null || _endDateFilter != null) ...[
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () {
+                                    if (mounted) {
+                                      setState(() {
+                                        _startDateFilter = null;
+                                        _endDateFilter = null;
+                                      });
+                                    }
+                                  },
+                                  icon: const Icon(Icons.clear, size: 16),
+                                  label: const Text('Clear dates'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.grey.shade600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      
+                      const SizedBox(height: 24),
+                      
+                      // Sort Order Section
+                      _buildFilterSection(
+                        'Sort Order',
+                        Icons.sort_outlined,
+                        DropdownButtonFormField<String>(
+                          value: _sortOrder,
+                          decoration: InputDecoration(
+                            hintText: 'Select sort order',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'newest', child: Text('Newest First')),
+                            DropdownMenuItem(value: 'oldest', child: Text('Oldest First')),
+                            DropdownMenuItem(value: 'name_asc', child: Text('Name (A-Z)')),
+                            DropdownMenuItem(value: 'name_desc', child: Text('Name (Z-A)')),
+                          ],
+                          onChanged: (value) {
+                            if (mounted) {
+                              setState(() {
+                                _sortOrder = value!;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('All Statuses')),
-                  const DropdownMenuItem(value: 'pending', child: Text('Pending')),
-                  const DropdownMenuItem(value: 'preparing', child: Text('Preparing')),
-                  const DropdownMenuItem(value: 'in_transit', child: Text('In Transit')),
-                  const DropdownMenuItem(value: 'arrived', child: Text('Arrived')),
-                  const DropdownMenuItem(value: 'processing', child: Text('Processing')),
-                  const DropdownMenuItem(value: 'delivered', child: Text('Delivered')),
-                  const DropdownMenuItem(value: 'complete', child: Text('Complete')),
-                  const DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _selectedStatusFilter = value;
-                  });
-                },
+              ),
+              
+              // Footer with actions
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(20),
+                    bottomRight: Radius.circular(20),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    // Clear all button
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          if (mounted) {
+                            setState(() {
+                              _selectedTypeFilter = null;
+                              _selectedStatusFilter = null;
+                              _startDateFilter = null;
+                              _endDateFilter = null;
+                              _sortOrder = 'newest';
+                            });
+                          }
+                          Navigator.pop(context);
+                        },
+                        icon: const Icon(Icons.clear_all),
+                        label: const Text('Clear All'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.grey.shade700,
+                          side: BorderSide(color: Colors.grey.shade300),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    // Apply filters button
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          if (mounted) {
+                            setState(() {
+                              // Trigger rebuild with current filter selections
+                            });
+                          }
+                          Navigator.pop(context);
+                        },
+                        icon: const Icon(Icons.check),
+                        label: const Text('Apply Filters'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              setState(() {
-                _selectedTypeFilter = null;
-                _selectedStatusFilter = null;
-                _selectedSupplierFilter = null;
-                _selectedCustomerFilter = null;
-              });
-              _applyFilters();
-              Navigator.pop(context);
-            },
-            child: const Text('Clear'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              _applyFilters();
-              Navigator.pop(context);
-            },
-            child: const Text('Apply'),
-          ),
-        ],
       ),
     );
+  }
+
+  Widget _buildFilterSection(String title, IconData icon, Widget child) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              icon,
+              color: Theme.of(context).colorScheme.primary,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              title,
+              style: GoogleFonts.roboto(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade800,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        child,
+      ],
+    );
+  }
+
+  Future<void> _selectDate(BuildContext context, bool isStartDate) async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: isStartDate 
+          ? (_startDateFilter ?? DateTime.now())
+          : (_endDateFilter ?? DateTime.now()),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: Theme.of(context).colorScheme.copyWith(
+              primary: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    
+    if (picked != null && mounted) {
+      setState(() {
+        if (isStartDate) {
+          _startDateFilter = picked;
+          // Validate that start date is not after end date
+          if (_endDateFilter != null && picked.isAfter(_endDateFilter!)) {
+            _endDateFilter = null; // Clear end date if it's now invalid
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('End date cleared because start date was set after it'),
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+        } else {
+          // Validate that end date is not before start date
+          if (_startDateFilter != null && picked.isBefore(_startDateFilter!)) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('End date cannot be before start date'),
+                backgroundColor: Colors.red,
+                duration: Duration(seconds: 2),
+              ),
+            );
+            return; // Don't set the end date
+          }
+          _endDateFilter = picked;
+        }
+      });
+    }
   }
 
   Future<void> _deleteShipment(String id) async {
@@ -363,7 +864,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                     child: TextField(
                       controller: _searchController,
                       decoration: InputDecoration(
-                        hintText: "Search shipments by item, supplier, customer, type, or status...",
+                        hintText: "Search by item name, supplier, customer, shipment ID, status, or quantity...",
                         hintStyle: GoogleFonts.roboto(color: Colors.grey.shade500),
                         prefixIcon: Icon(Icons.search, color: Colors.grey.shade400),
                         border: OutlineInputBorder(
@@ -386,14 +887,18 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   decoration: BoxDecoration(
-                    color: (_selectedTypeFilter != null || _selectedStatusFilter != null || 
-                           _selectedSupplierFilter != null || _selectedCustomerFilter != null)
+                    color: (_selectedStatusFilter != null || 
+                           _startDateFilter != null ||
+                           _endDateFilter != null ||
+                           _sortOrder != 'newest')
                         ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
                         : Colors.white,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: (_selectedTypeFilter != null || _selectedStatusFilter != null || 
-                             _selectedSupplierFilter != null || _selectedCustomerFilter != null)
+                      color: (_selectedStatusFilter != null || 
+                             _startDateFilter != null ||
+                             _endDateFilter != null ||
+                             _sortOrder != 'newest')
                           ? Theme.of(context).colorScheme.primary
                           : Colors.grey.shade300,
                       width: 1.5,
@@ -418,8 +923,10 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                           children: [
                             Icon(
                               Icons.tune,
-                              color: (_selectedTypeFilter != null || _selectedStatusFilter != null || 
-                                     _selectedSupplierFilter != null || _selectedCustomerFilter != null)
+                              color: (_selectedStatusFilter != null || 
+                                     _startDateFilter != null ||
+                                     _endDateFilter != null ||
+                                     _sortOrder != 'newest')
                                   ? Theme.of(context).colorScheme.primary
                                   : Colors.grey.shade600,
                               size: 20,
@@ -428,15 +935,19 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                             Text(
                               "Filters",
                               style: GoogleFonts.roboto(
-                                color: (_selectedTypeFilter != null || _selectedStatusFilter != null || 
-                                       _selectedSupplierFilter != null || _selectedCustomerFilter != null)
+                                color: (_selectedStatusFilter != null || 
+                                       _startDateFilter != null ||
+                                       _endDateFilter != null ||
+                                       _sortOrder != 'newest')
                                     ? Theme.of(context).colorScheme.primary
                                     : Colors.grey.shade600,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            if (_selectedTypeFilter != null || _selectedStatusFilter != null || 
-                                _selectedSupplierFilter != null || _selectedCustomerFilter != null)
+                            if (_selectedStatusFilter != null || 
+                                _startDateFilter != null ||
+                                _endDateFilter != null ||
+                                _sortOrder != 'newest')
                               Container(
                                 margin: const EdgeInsets.only(left: 8),
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -445,10 +956,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
-                                  ((_selectedTypeFilter != null ? 1 : 0) + 
-                                   (_selectedStatusFilter != null ? 1 : 0) + 
-                                   (_selectedSupplierFilter != null ? 1 : 0) + 
-                                   (_selectedCustomerFilter != null ? 1 : 0)).toString(),
+                                  _getActiveFilterCount().toString(),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 10,
@@ -480,65 +988,125 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
             ),
           ),
 
-          // Content
+          // Tab Bar
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: TabBar(
+              controller: _tabController,
+              tabs: const [
+                Tab(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text('Incoming', style: TextStyle(fontSize: 16)),
+                  ),
+                ),
+                Tab(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text('Outgoing', style: TextStyle(fontSize: 16)),
+                  ),
+                ),
+                Tab(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text('Completed', style: TextStyle(fontSize: 16)),
+                  ),
+                ),
+              ],
+              labelColor: Theme.of(context).colorScheme.primary,
+              unselectedLabelColor: Colors.grey.shade600,
+              indicatorColor: Theme.of(context).colorScheme.primary,
+              indicatorWeight: 3,
+              indicatorSize: TabBarIndicatorSize.tab,
+              dividerColor: Colors.grey.shade200,
+            ),
+          ),
+
+          // Tab Content
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _filteredShipments.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.local_shipping_outlined,
-                              size: 64,
-                              color: Colors.grey.shade400,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _shipments.isEmpty ? 'No shipments found' : 'No shipments match your filters',
-                              style: GoogleFonts.roboto(
-                                fontSize: 18,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _shipments.isEmpty 
-                                  ? 'Create your first shipment to get started'
-                                  : 'Try adjusting your search or filter criteria',
-                              style: GoogleFonts.roboto(
-                                fontSize: 14,
-                                color: Colors.grey.shade500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : Scrollbar(
-                        controller: _scrollController,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 24, top: 24, bottom: 24, right: 8),
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context).copyWith(
-                              scrollbars: false,
-                            ),
-                            child: ListView.builder(
-                              controller: _scrollController,
-                              itemCount: _filteredShipments.length,
-                              itemBuilder: (context, index) {
-                                final shipment = _filteredShipments[index];
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 16),
-                                  child: _buildShipmentCard(shipment),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildShipmentTabContent(_getIncomingShipments()),
+                _buildShipmentTabContent(_getOutgoingShipments()),
+                _buildShipmentTabContent(_getCompletedShipments()),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildShipmentTabContent(List<Shipment> shipments) {
+    final filteredShipments = _applyFiltersToList(shipments);
+    
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    
+    if (filteredShipments.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.local_shipping_outlined,
+              size: 64,
+              color: Colors.grey.shade400,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              shipments.isEmpty ? 'No shipments found' : 'No shipments match your filters',
+              style: GoogleFonts.roboto(
+                fontSize: 18,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              shipments.isEmpty 
+                  ? 'Create your first shipment to get started'
+                  : 'Try adjusting your search or filter criteria',
+              style: GoogleFonts.roboto(
+                fontSize: 14,
+                color: Colors.grey.shade500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    
+    return Scrollbar(
+      controller: _scrollController,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 24, top: 24, bottom: 24, right: 8),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            scrollbars: false,
+          ),
+          child: ListView.builder(
+            controller: _scrollController,
+            itemCount: filteredShipments.length,
+            itemBuilder: (context, index) {
+              final shipment = filteredShipments[index];
+              return Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: _buildShipmentCard(shipment),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -643,9 +1211,9 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete, color: Colors.red),
+                          Icon(Icons.delete, color: Color(0xFFFFA726)),
                           SizedBox(width: 8),
-                          Text('Delete', style: TextStyle(color: Colors.red)),
+                          Text('Delete', style: TextStyle(color: Color(0xFFFFA726))),
                         ],
                       ),
                     ),
@@ -664,9 +1232,9 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (shipment.itemName != null) ...[
+                      if (shipment.items.isNotEmpty) ...[
                         Text(
-                          'Item',
+                          'Items',
                           style: GoogleFonts.roboto(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
@@ -674,7 +1242,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                           ),
                         ),
                         Text(
-                          shipment.itemName!,
+                          shipment.itemsSummary,
                           style: GoogleFonts.roboto(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -855,7 +1423,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                             height: 2,
                             decoration: BoxDecoration(
                               color: status == 'cancelled'
-                                  ? Colors.red.shade300
+                                  ? Color(0xFFFFA726)
                                   : (1 <= currentStageIndex)
                                       ? Theme.of(context).colorScheme.primary
                                       : Colors.grey.shade300,
@@ -875,7 +1443,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                           height: 2,
                           decoration: BoxDecoration(
                             color: status == 'cancelled'
-                                ? Colors.red.shade300
+                                ? Color(0xFFFFA726)
                                 : (stageIndex <= currentStageIndex)
                                     ? Theme.of(context).colorScheme.primary
                                     : Colors.grey.shade300,
@@ -897,7 +1465,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                           height: 2,
                           decoration: BoxDecoration(
                             color: status == 'cancelled'
-                                ? Colors.red.shade300
+                                ? Color(0xFFFFA726)
                                 : (stageIndex <= currentStageIndex)
                                     ? Theme.of(context).colorScheme.primary
                                     : Colors.grey.shade300,
@@ -910,7 +1478,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                           height: 2,
                           decoration: BoxDecoration(
                             color: status == 'cancelled'
-                                ? Colors.red.shade300
+                                ? Color(0xFFFFA726)
                                 : ((stageIndex + 1) <= currentStageIndex)
                                     ? Theme.of(context).colorScheme.primary
                                     : Colors.grey.shade300,
@@ -942,13 +1510,13 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: isCancelled 
-                          ? Colors.red.shade400
+                          ? Color(0xFFFFA726)
                           : (isCompleted || isCurrent)
                               ? Theme.of(context).colorScheme.primary
                               : Colors.grey.shade300,
                       border: Border.all(
                         color: isCancelled
-                            ? Colors.red.shade600
+                            ? Color(0xFFFFA726)
                             : (isCompleted || isCurrent)
                                 ? Theme.of(context).colorScheme.primary
                                 : Colors.grey.shade400,
@@ -984,7 +1552,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                         fontSize: 9,
                         fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
                         color: isCancelled
-                            ? Colors.red.shade600
+                            ? Color(0xFFFFA726)
                             : (isCompleted || isCurrent)
                                 ? Theme.of(context).colorScheme.primary
                                 : Colors.grey.shade600,
@@ -1060,7 +1628,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
                             );
                           }).toList(),
                           onChanged: (value) {
-                            if (value != null) {
+                            if (value != null && mounted) {
                               setState(() {
                                 selectedStatus = value;
                               });
@@ -1114,7 +1682,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to update status: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: Color(0xFFFFA726),
           ),
         );
       }
@@ -1137,7 +1705,7 @@ class _ShipmentsPageState extends State<ShipmentsPage> {
               Navigator.pop(context);
               _deleteShipment(shipment.id);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: Color(0xFFFFA726)),
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
         ],

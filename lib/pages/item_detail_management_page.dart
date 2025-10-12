@@ -3,18 +3,19 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/inventory_item_detail.dart';
 import '../models/inventory_item.dart';
 import '../services/inventory_item_detail_service.dart';
-import '../services/inventory_service.dart';
 
 /// Page for managing individual inventory items with per-item tracking
 /// Supports QR code management and detailed item status tracking
 class ItemDetailManagementPage extends StatefulWidget {
   final InventoryItem? parentInventory;
   final VoidCallback? onInventoryChanged;
+  final VoidCallback? onBack;
   
   const ItemDetailManagementPage({
     super.key,
     this.parentInventory,
     this.onInventoryChanged,
+    this.onBack,
   });
 
   @override
@@ -23,20 +24,92 @@ class ItemDetailManagementPage extends StatefulWidget {
 
 class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
   final InventoryItemDetailService _itemDetailService = InventoryItemDetailService();
-  final InventoryService _inventoryService = InventoryService();
+  final TextEditingController _searchController = TextEditingController();
   
   List<InventoryItemDetail> _items = [];
-  List<InventoryItem> _inventoryTypes = [];
   String? _selectedInventoryId;
   bool _isLoading = false;
   String? _errorMessage;
   ItemStatus? _filterStatus;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _selectedInventoryId = widget.parentInventory?.id;
+    _searchController.addListener(_onSearchChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    if (mounted) {
+      setState(() {
+        _searchQuery = _searchController.text.toLowerCase();
+      });
+    }
+  }
+
+  void _showFilterMenu() {
+    final RenderBox button = context.findRenderObject() as RenderBox;
+    final RenderBox overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final RelativeRect position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        button.localToGlobal(Offset.zero, ancestor: overlay),
+        button.localToGlobal(button.size.bottomRight(Offset.zero), ancestor: overlay),
+      ),
+      Offset.zero & overlay.size,
+    );
+
+    showMenu<ItemStatus?>(
+      context: context,
+      position: position,
+      color: Colors.white,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      items: [
+        PopupMenuItem<ItemStatus?>(
+          value: null,
+          child: Row(
+            children: [
+              Icon(
+                _filterStatus == null ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                color: const Color(0xFF4DB6AC),
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              const Text('All Items'),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        ...ItemStatus.values.map((status) => PopupMenuItem<ItemStatus?>(
+          value: status,
+          child: Row(
+            children: [
+              Icon(
+                _filterStatus == status ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                color: const Color(0xFF4DB6AC),
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Text(status.displayName),
+            ],
+          ),
+        )),
+      ],
+    ).then((value) {
+      if ((value != null || value != _filterStatus) && mounted) {
+        setState(() {
+          _filterStatus = value;
+        });
+      }
+    });
   }
 
   @override
@@ -50,15 +123,13 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      // Load only QR-based (per_item) inventory types for dropdown
-      _inventoryTypes = await _inventoryService.getQRTrackingInventoryItems();
-      
       // Load items for selected inventory or clear if none selected
       if (_selectedInventoryId != null) {
         _items = await _itemDetailService.getItemsForInventory(_selectedInventoryId!);
@@ -66,28 +137,37 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
         _items = []; // Clear items when no inventory is selected
       }
       
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
   Future<void> _loadItemsForInventory(String inventoryId) async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     
     try {
       _items = await _itemDetailService.getItemsForInventory(inventoryId);
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -109,7 +189,6 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
             await _itemDetailService.createItem(
               inventoryId: item['inventoryId'],
               serialNumber: item['serialNumber'],
-              barcode: item['barcode'],
               qrCode: item['qrCode'],
               status: item['status'],
             );
@@ -151,7 +230,6 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
               inventoryId: data['inventoryId'],
               quantity: data['quantity'],
               serialNumberPrefix: data['serialPrefix'],
-              barcodePrefix: data['barcodePrefix'],
               generateQrCodes: data['generateQrCodes'],
             );
             _loadItemsForInventory(_selectedInventoryId!);
@@ -179,8 +257,24 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
   }
 
   List<InventoryItemDetail> get _filteredItems {
-    if (_filterStatus == null) return _items;
-    return _items.where((item) => item.status == _filterStatus).toList();
+    List<InventoryItemDetail> filtered = _items;
+    
+    // Apply status filter
+    if (_filterStatus != null) {
+      filtered = filtered.where((item) => item.status == _filterStatus).toList();
+    }
+    
+    // Apply search filter
+    if (_searchQuery.isNotEmpty) {
+      filtered = filtered.where((item) => 
+        (item.itemName?.toLowerCase().contains(_searchQuery) ?? false) ||
+        (item.qrCode?.toLowerCase().contains(_searchQuery) ?? false) ||
+        (item.serialNumber?.toLowerCase().contains(_searchQuery) ?? false) ||
+        (item.inventoryNumber?.toLowerCase().contains(_searchQuery) ?? false)
+      ).toList();
+    }
+    
+    return filtered;
   }
 
   @override
@@ -203,68 +297,156 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
             ),
             child: Column(
               children: [
-                // Inventory selector
+                // Main header row with back button, title, search, and actions
                 Row(
                   children: [
+                    // Back button (only show if onBack is provided)
+                    if (widget.onBack != null) ...[
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.black87),
+                        onPressed: widget.onBack,
+                        tooltip: 'Back to Inventory',
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    // Title
                     Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: _selectedInventoryId,
-                        decoration: const InputDecoration(
-                          labelText: 'Select QR-Based Inventory Type',
-                          border: OutlineInputBorder(),
+                      flex: 2,
+                      child: Text(
+                        'Individual Items - ${widget.parentInventory?.itemName ?? 'Unknown'}',
+                        style: GoogleFonts.roboto(
+                          color: Colors.black87,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 18,
                         ),
-                        items: _inventoryTypes.map((inventory) {
-                          return DropdownMenuItem(
-                            value: inventory.id,
-                            child: Text('${inventory.itemName} (${inventory.inventoryNumber})'),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedInventoryId = value;
-                          });
-                          if (value != null) {
-                            _loadItemsForInventory(value);
-                          }
-                        },
                       ),
                     ),
                     const SizedBox(width: 16),
-                    ElevatedButton.icon(
-                      onPressed: _showAddItemDialog,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Item'),
+                    // Search bar
+                    Expanded(
+                      flex: 2,
+                      child: Container(
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFF4DB6AC), width: 1.5),
+                        ),
+                        child: TextField(
+                          controller: _searchController,
+                          decoration: InputDecoration(
+                            hintText: 'Search items...',
+                            hintStyle: TextStyle(color: Colors.grey[600]),
+                            prefixIcon: Icon(Icons.search, color: const Color(0xFF4DB6AC), size: 20),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: Icon(Icons.clear, color: Colors.grey[600], size: 18),
+                                    onPressed: () => _searchController.clear(),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                  )
+                                : null,
+                          ),
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Filter button
+                    Container(
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _filterStatus != null ? const Color(0xFF4DB6AC) : Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF4DB6AC)),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _showFilterMenu,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.filter_list,
+                                  color: _filterStatus != null ? Colors.white : const Color(0xFF4DB6AC),
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Filter',
+                                  style: TextStyle(
+                                    color: _filterStatus != null ? Colors.white : const Color(0xFF4DB6AC),
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                if (_filterStatus != null) ...[
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '1',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 8),
+                    // Add Item button
+                    ElevatedButton.icon(
+                      onPressed: _showAddItemDialog,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add Item'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4DB6AC),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        minimumSize: const Size(0, 40),
+                        textStyle: const TextStyle(fontSize: 14),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Bulk Add button
                     ElevatedButton.icon(
                       onPressed: _showBulkAddDialog,
-                      icon: const Icon(Icons.add_box),
+                      icon: const Icon(Icons.add_box, size: 18),
                       label: const Text('Bulk Add'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF4DB6AC),
+                        side: const BorderSide(color: Color(0xFF4DB6AC)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        minimumSize: const Size(0, 40),
+                        textStyle: const TextStyle(fontSize: 14),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                // Status filter
-                Row(
-                  children: [
-                    const Text('Filter by Status:'),
-                    const SizedBox(width: 16),
-                    ...ItemStatus.values.map((status) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text(status.displayName),
-                          selected: _filterStatus == status,
-                          onSelected: (selected) {
-                            setState(() {
-                              _filterStatus = selected ? status : null;
-                            });
-                          },
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+
               ],
             ),
           ),
@@ -332,115 +514,475 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
   Widget _buildItemCard(InventoryItemDetail item) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: Color(int.parse('0xFF${item.status.colorHex.substring(1)}')),
-          child: Text(
-            item.status.displayName[0],
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-        ),
-        title: Text(
-          item.displayName,
-          style: GoogleFonts.roboto(fontWeight: FontWeight.w500),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (item.serialNumber != null) Text('Serial: ${item.serialNumber}'),
-            if (item.qrCode != null) Text('QR: ${item.qrCode}'),
-            if (item.barcode != null) Text('Barcode: ${item.barcode}'),
-            Text('Status: ${item.status.displayName}'),
-          ],
-        ),
-        trailing: PopupMenuButton<String>(
-          onSelected: (value) async {
-            switch (value) {
-              case 'edit_status':
-                _showStatusEditDialog(item);
-                break;
-              case 'view_qr':
-                _showQrCodeDialog(item);
-                break;
-              case 'delete':
-                _deleteItem(item);
-                break;
-            }
-          },
-          itemBuilder: (context) => [
-            const PopupMenuItem(
-              value: 'edit_status',
-              child: ListTile(
-                leading: Icon(Icons.edit),
-                title: Text('Edit Status'),
-              ),
-            ),
-            if (item.qrCode != null)
-              const PopupMenuItem(
-                value: 'view_qr',
-                child: ListTile(
-                  leading: Icon(Icons.qr_code),
-                  title: Text('View QR Code'),
+      child: InkWell(
+        onTap: () => _showItemDetailsDialog(item),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              // Item details
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.displayName,
+                      style: GoogleFonts.roboto(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        color: const Color(0xFF0D47A1),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.serialNumber?.isNotEmpty == true 
+                          ? 'Serial: ${item.serialNumber}' 
+                          : 'Serial: Not assigned',
+                      style: GoogleFonts.roboto(
+                        fontSize: 14,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Color(int.parse('0xFF${item.status.colorHex.substring(1)}')).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        item.status.displayName,
+                        style: GoogleFonts.roboto(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(int.parse('0xFF${item.status.colorHex.substring(1)}')),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            const PopupMenuItem(
-              value: 'delete',
-              child: ListTile(
-                leading: Icon(Icons.delete, color: Colors.red),
-                title: Text('Delete'),
+              // Action menu
+              PopupMenuButton<String>(
+                onSelected: (value) async {
+                  switch (value) {
+                    case 'edit':
+                      _showItemDetailsDialog(item);
+                      break;
+                    case 'view_qr':
+                      if (item.qrCode != null) _showQrCodeDialog(item);
+                      break;
+                    case 'delete':
+                      _deleteItem(item);
+                      break;
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit, size: 16),
+                        SizedBox(width: 8),
+                        Text('Edit Details'),
+                      ],
+                    ),
+                  ),
+                  if (item.qrCode != null && item.qrCode!.isNotEmpty)
+                    const PopupMenuItem(
+                      value: 'view_qr',
+                      child: Row(
+                        children: [
+                          Icon(Icons.qr_code, size: 16),
+                          SizedBox(width: 8),
+                          Text('View QR Code'),
+                        ],
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete, size: 16, color: Colors.red),
+                        SizedBox(width: 8),
+                        Text('Delete Item', style: TextStyle(color: Colors.red)),
+                      ],
+                    ),
+                  ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    Icons.more_vert,
+                    size: 16,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _showStatusEditDialog(InventoryItemDetail item) {
+  void _showItemDetailsDialog(InventoryItemDetail item) {
+    final TextEditingController serialController = TextEditingController(text: item.serialNumber ?? '');
+    final TextEditingController qrCodeController = TextEditingController(text: item.qrCode ?? '');
+    ItemStatus selectedStatus = item.status;
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Update Item Status'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: ItemStatus.values.map((status) {
-            return RadioListTile<ItemStatus>(
-              title: Text(status.displayName),
-              value: status,
-              groupValue: item.status,
-              onChanged: (value) async {
-                if (value != null) {
-                  final navigator = Navigator.of(context);
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    await _itemDetailService.updateItemStatus(item.id, value);
-                    _loadItemsForInventory(_selectedInventoryId!);
-                    if (mounted) {
-                      navigator.pop();
-                      messenger.showSnackBar(
-                        const SnackBar(content: Text('Status updated successfully')),
-                      );
-                    }
-                  } catch (e) {
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Error updating status: $e')),
-                      );
-                    }
-                  }
-                }
-              },
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                constraints: const BoxConstraints(maxWidth: 500, maxHeight: 700),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4DB6AC).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.inventory_2,
+                            color: Color(0xFF4DB6AC),
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Edit Item Details',
+                            style: GoogleFonts.roboto(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF0D47A1),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    
+                    const SizedBox(height: 20),
+                    
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Item name and basic info (read-only)
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.grey[50],
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey[200]!),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.displayName,
+                                    style: GoogleFonts.roboto(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF0D47A1),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _buildReadOnlyDetailRow('Inventory #', item.inventoryNumber ?? 'N/A'),
+                                  _buildReadOnlyDetailRow('Created', _formatDate(item.createdAt)),
+                                ],
+                              ),
+                            ),
+                            
+                            const SizedBox(height: 20),
+                            
+                            // Editable fields
+                            Text(
+                              'Editable Information',
+                              style: GoogleFonts.roboto(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF0D47A1),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            
+                            // Serial Number
+                            TextFormField(
+                              controller: serialController,
+                              decoration: InputDecoration(
+                                labelText: 'Serial Number',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                prefixIcon: const Icon(Icons.numbers),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            
+                            // QR Code
+                            TextFormField(
+                              controller: qrCodeController,
+                              decoration: InputDecoration(
+                                labelText: 'QR Code',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                prefixIcon: const Icon(Icons.qr_code),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            
+                            // Status
+                            DropdownButtonFormField<ItemStatus>(
+                              value: selectedStatus,
+                              decoration: InputDecoration(
+                                labelText: 'Status',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                prefixIcon: const Icon(Icons.flag),
+                              ),
+                              items: ItemStatus.values.map((status) {
+                                return DropdownMenuItem(
+                                  value: status,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: Color(int.parse('0xFF${status.colorHex.substring(1)}')),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(status.displayName),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    selectedStatus = value;
+                                  });
+                                }
+                              },
+                            ),
+                            
+                            // QR Code Preview
+                            if (qrCodeController.text.isNotEmpty) ...[
+                              const SizedBox(height: 20),
+                              Text(
+                                'QR Code Preview',
+                                style: GoogleFonts.roboto(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF0D47A1),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Center(
+                                child: Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: Colors.grey[300]!),
+                                  ),
+                                  child: Image.network(
+                                    'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${Uri.encodeComponent(qrCodeController.text)}',
+                                    width: 150,
+                                    height: 150,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return Container(
+                                        width: 150,
+                                        height: 150,
+                                        decoration: BoxDecoration(
+                                          color: Colors.grey[200],
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: const Center(
+                                          child: Text('QR Preview\nNot Available'),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    
+                    const SizedBox(height: 20),
+                    
+                    // Action buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: Text(
+                              'Cancel',
+                              style: GoogleFonts.roboto(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton(
+                            onPressed: () async {
+                              // Save changes
+                              final navigator = Navigator.of(context);
+                              await _updateItem(
+                                item,
+                                serialController.text.trim(),
+                                qrCodeController.text.trim(),
+                                selectedStatus,
+                              );
+                              if (mounted) navigator.pop();
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF4DB6AC),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: Text(
+                              'Save Changes',
+                              style: GoogleFonts.roboto(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             );
-          }).toList(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildReadOnlyDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              label,
+              style: GoogleFonts.roboto(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey[600],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: GoogleFonts.roboto(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF0D47A1),
+              ),
+            ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _updateItem(
+    InventoryItemDetail item,
+    String serialNumber,
+    String qrCode,
+    ItemStatus status,
+  ) async {
+    try {
+      // Create updated item
+      final updatedItem = InventoryItemDetail(
+        id: item.id,
+        inventoryId: item.inventoryId,
+        inventoryNumber: item.inventoryNumber,
+        itemName: item.itemName,
+        serialNumber: serialNumber.isEmpty ? null : serialNumber,
+        qrCode: qrCode.isEmpty ? null : qrCode,
+        status: status,
+        createdAt: item.createdAt,
+      );
+      
+      await _itemDetailService.updateItem(updatedItem);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Item updated successfully'),
+            backgroundColor: Color(0xFF4DB6AC),
+          ),
+        );
+        // Refresh the list
+        if (_selectedInventoryId != null) {
+          _loadItemsForInventory(_selectedInventoryId!);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error updating item: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
   }
 
   void _showQrCodeDialog(InventoryItemDetail item) {
@@ -539,7 +1081,6 @@ class AddItemDialog extends StatefulWidget {
 class _AddItemDialogState extends State<AddItemDialog> {
   final _formKey = GlobalKey<FormState>();
   final _serialController = TextEditingController();
-  final _barcodeController = TextEditingController();
   final _qrController = TextEditingController();
   ItemStatus _status = ItemStatus.inStock;
 
@@ -555,10 +1096,6 @@ class _AddItemDialogState extends State<AddItemDialog> {
             TextFormField(
               controller: _serialController,
               decoration: const InputDecoration(labelText: 'Serial Number'),
-            ),
-            TextFormField(
-              controller: _barcodeController,
-              decoration: const InputDecoration(labelText: 'Barcode'),
             ),
             TextFormField(
               controller: _qrController,
@@ -588,7 +1125,6 @@ class _AddItemDialogState extends State<AddItemDialog> {
             widget.onSave({
               'inventoryId': widget.inventoryId,
               'serialNumber': _serialController.text.isEmpty ? null : _serialController.text,
-              'barcode': _barcodeController.text.isEmpty ? null : _barcodeController.text,
               'qrCode': _qrController.text.isEmpty ? null : _qrController.text,
               'status': _status,
             });
@@ -614,7 +1150,6 @@ class BulkAddItemsDialog extends StatefulWidget {
 class _BulkAddItemsDialogState extends State<BulkAddItemsDialog> {
   final _quantityController = TextEditingController();
   final _serialPrefixController = TextEditingController();
-  final _barcodePrefixController = TextEditingController();
   bool _generateQrCodes = true;
 
   @override
@@ -632,10 +1167,6 @@ class _BulkAddItemsDialogState extends State<BulkAddItemsDialog> {
           TextFormField(
             controller: _serialPrefixController,
             decoration: const InputDecoration(labelText: 'Serial Number Prefix'),
-          ),
-          TextFormField(
-            controller: _barcodePrefixController,
-            decoration: const InputDecoration(labelText: 'Barcode Prefix'),
           ),
           CheckboxListTile(
             title: const Text('Generate QR Codes'),
@@ -657,7 +1188,6 @@ class _BulkAddItemsDialogState extends State<BulkAddItemsDialog> {
                 'inventoryId': widget.inventoryId,
                 'quantity': quantity,
                 'serialPrefix': _serialPrefixController.text.isEmpty ? null : _serialPrefixController.text,
-                'barcodePrefix': _barcodePrefixController.text.isEmpty ? null : _barcodePrefixController.text,
                 'generateQrCodes': _generateQrCodes,
               });
               Navigator.pop(context);

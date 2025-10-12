@@ -7,6 +7,8 @@ import '../models/customer.dart';
 import '../services/shipment_service.dart';
 import '../services/customer_service.dart';
 import '../services/inventory_service.dart';
+import '../pages/suppliers_page.dart';
+import '../pages/inventory_page.dart';
 
 enum ShipmentWizardStep {
   basic,       // Type, basic info
@@ -379,7 +381,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: Colors.red,
+          backgroundColor: Color(0xFFFFA726),
           duration: const Duration(seconds: 4),
         ),
       );
@@ -391,7 +393,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: Colors.green,
+          backgroundColor: Color(0xFF4DB6AC),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -984,14 +986,6 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                                     size: 32,
                                     color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Supplier',
-                                    style: GoogleFonts.roboto(
-                                      fontSize: 12,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -1501,9 +1495,11 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () {
-                    setState(() {
-                      _showNewInventoryForm = true;
-                    });
+                    // Close the current dialog and navigate to inventory page
+                    Navigator.of(context).pop();
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (context) => const InventoryPage()),
+                    );
                   },
                   icon: const Icon(Icons.add),
                   label: const Text('Add New Inventory Item'),
@@ -1839,10 +1835,10 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                                 ? Icons.warning 
                                 : Icons.check_circle),
                         color: _stockValidationMessage?.startsWith('Insufficient') == true 
-                            ? Colors.red 
+                            ? Color(0xFFFFA726) 
                             : (_stockValidationMessage?.startsWith('Warning') == true 
                                 ? Colors.orange 
-                                : Colors.green),
+                                : Color(0xFF4DB6AC)),
                         size: 20,
                       )
                     : null,
@@ -1872,17 +1868,17 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: _stockValidationMessage!.startsWith('Insufficient') 
-                      ? Colors.red.shade50 
+                      ? Color(0xFFFFA726).withValues(alpha: 0.1) 
                       : (_stockValidationMessage!.startsWith('Warning') 
                           ? Colors.orange.shade50 
-                          : Colors.green.shade50),
+                          : Color(0xFF4DB6AC).withValues(alpha: 0.1)),
                   borderRadius: BorderRadius.circular(4),
                   border: Border.all(
                     color: _stockValidationMessage!.startsWith('Insufficient') 
-                        ? Colors.red.shade200 
+                        ? Color(0xFFFFA726).withValues(alpha: 0.3) 
                         : (_stockValidationMessage!.startsWith('Warning') 
                             ? Colors.orange.shade200 
-                            : Colors.green.shade200),
+                            : Color(0xFF4DB6AC).withValues(alpha: 0.3)),
                   ),
                 ),
                 child: Row(
@@ -1895,10 +1891,10 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                               : Icons.info),
                       size: 16,
                       color: _stockValidationMessage!.startsWith('Insufficient') 
-                          ? Colors.red.shade600 
+                          ? Color(0xFFFFA726) 
                           : (_stockValidationMessage!.startsWith('Warning') 
                               ? Colors.orange.shade600 
-                              : Colors.green.shade600),
+                              : Color(0xFF4DB6AC)),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1907,10 +1903,10 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                         style: GoogleFonts.roboto(
                           fontSize: 12,
                           color: _stockValidationMessage!.startsWith('Insufficient') 
-                              ? Colors.red.shade700 
+                              ? Color(0xFFFFA726) 
                               : (_stockValidationMessage!.startsWith('Warning') 
                                   ? Colors.orange.shade700 
-                                  : Colors.green.shade700),
+                                  : Color(0xFF4DB6AC)),
                         ),
                       ),
                     ),
@@ -2165,11 +2161,11 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   // Future enhancement: Create new supplier dialog
   void _showCreateSupplierDialog() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('New supplier creation feature coming in next update!'),
-        duration: Duration(seconds: 2),
-      ),
+    
+    // Close the current dialog and navigate to suppliers page
+    Navigator.of(context).pop();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (context) => const SuppliersPage()),
     );
   }
 
@@ -2202,7 +2198,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Customer "${newCustomer.name}" created successfully!'),
-            backgroundColor: Colors.green,
+            backgroundColor: Color(0xFF4DB6AC),
           ),
         );
       }
@@ -2211,7 +2207,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to create customer: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: Color(0xFFFFA726),
           ),
         );
       }
@@ -2254,7 +2250,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Item "${newItem.itemName}" created successfully!'),
-            backgroundColor: Colors.green,
+            backgroundColor: Color(0xFF4DB6AC),
           ),
         );
       }
@@ -2263,7 +2259,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to create inventory item: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: Color(0xFFFFA726),
           ),
         );
       }
