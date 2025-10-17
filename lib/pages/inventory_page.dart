@@ -6,6 +6,7 @@ import '../models/location.dart';
 import '../services/inventory_service.dart';
 import '../pages/item_detail_management_page.dart';
 import '../widgets/inventory_skeleton.dart';
+import '../widgets/inventory_wizard_dialog.dart';
 
 class InventoryPage extends StatefulWidget {
   const InventoryPage({super.key});
@@ -40,7 +41,7 @@ class _InventoryPageState extends State<InventoryPage> {
   
   // Filter states
   bool _showLowStockOnly = false;
-  String? _selectedSupplierFilter;
+
   String? _selectedLocationFilter;
   bool _isCardView = true;
   
@@ -285,75 +286,96 @@ class _InventoryPageState extends State<InventoryPage> {
   List<InventoryItem> get _filteredItems {
     return _inventoryItems.where((item) {
       final matchesLowStock = !_showLowStockOnly || item.isLowStock;
-      final matchesSupplier = _selectedSupplierFilter == null || item.supplierId == _selectedSupplierFilter;
       final matchesLocation = _selectedLocationFilter == null || item.locationId == _selectedLocationFilter;
       
-      return matchesLowStock && matchesSupplier && matchesLocation;
+      return matchesLowStock && matchesLocation;
     }).toList();
   }
 
-  Future<void> _showAddInventoryDialog() async {
-    // First show tracking type selection dialog
-    final trackingType = await showDialog<String>(
-      context: context,
-      builder: (context) => const TrackingTypeSelectionDialog(),
-    );
+  Future<void> showAddInventoryDialog() async {
+    final sidebarWidth = MediaQuery.of(context).size.width < 1000 ? 200.0 : 220.0;
     
-    if (trackingType != null && mounted) {
-      // Show the appropriate dialog based on tracking type
-      if (trackingType == 'location') {
-        await showDialog(
-          context: context,
-          builder: (context) => AddEditInventoryDialog(
-            suppliers: _suppliers,
-            locations: _locations,
-            inventoryService: _inventoryService,
-            trackingType: trackingType,
-            onSave: () {
-              _clearCacheAndReload(); // Clear cache when new item added
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: const Text('Inventory item added successfully'),
-                    backgroundColor: Theme.of(context).colorScheme.onSurface,
-                  ),
-                );
-              }
-            },
-          ),
-        );
-      } else if (trackingType == 'per_item' && mounted) {
-        // Navigate to individual items management page for per-item tracking
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => ItemDetailManagementPage(
-              onInventoryChanged: () => _clearCacheAndReload(),
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Stack(
+        children: [
+          // Position dialog in the content area only (to the right of navigation)
+          Positioned(
+            left: sidebarWidth, // Start after the navigation sidebar
+            top: 0,
+            right: 0,
+            bottom: 0,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (MediaQuery.of(context).size.width - sidebarWidth) * 0.9, // 90% of content area
+                  maxHeight: MediaQuery.of(context).size.height * 0.9, // 90% of screen height
+                ),
+                child: InventoryWizardDialog(
+                  item: null,
+                  locations: _locations,
+                  inventoryService: _inventoryService,
+                  onSave: () {
+                    _clearCacheAndReload(); // Clear cache when new item added
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: const Text('Inventory item added successfully'),
+                          backgroundColor: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
             ),
           ),
-        );
-      }
-    }
+        ],
+      ),
+    );
   }
 
   Future<void> _showEditInventoryDialog(InventoryItem item) async {
+    final sidebarWidth = MediaQuery.of(context).size.width < 1000 ? 200.0 : 220.0;
+    
     await showDialog(
       context: context,
-      builder: (context) => AddEditInventoryDialog(
-        item: item,
-        suppliers: _suppliers,
-        locations: _locations,
-        inventoryService: _inventoryService,
-        onSave: () {
-          _clearCacheAndReload(); // Clear cache when item updated
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: const Text('Inventory item updated successfully'),
-                backgroundColor: Theme.of(context).colorScheme.onSurface,
+      barrierDismissible: false,
+      builder: (context) => Stack(
+        children: [
+          // Position dialog in the content area only (to the right of navigation)
+          Positioned(
+            left: sidebarWidth, // Start after the navigation sidebar
+            top: 0,
+            right: 0,
+            bottom: 0,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (MediaQuery.of(context).size.width - sidebarWidth) * 0.9, // 90% of content area
+                  maxHeight: MediaQuery.of(context).size.height * 0.9, // 90% of screen height
+                ),
+                child: InventoryWizardDialog(
+                  item: item,
+                  locations: _locations,
+                  inventoryService: _inventoryService,
+                  onSave: () {
+                    _clearCacheAndReload(); // Clear cache when item updated
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: const Text('Inventory item updated successfully'),
+                          backgroundColor: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      );
+                    }
+                  },
+                ),
               ),
-            );
-          }
-        },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -441,15 +463,12 @@ class _InventoryPageState extends State<InventoryPage> {
       context: context,
       builder: (context) => FilterDialog(
         showLowStockOnly: _showLowStockOnly,
-        selectedSupplierId: _selectedSupplierFilter,
         selectedLocationId: _selectedLocationFilter,
-        suppliers: _suppliers,
         locations: _locations,
-        onApplyFilters: (showLowStock, supplierId, locationId) {
+        onApplyFilters: (showLowStock, locationId) {
           if (mounted) {
             setState(() {
               _showLowStockOnly = showLowStock;
-              _selectedSupplierFilter = supplierId;
               _selectedLocationFilter = locationId;
             });
           }
@@ -596,12 +615,12 @@ class _InventoryPageState extends State<InventoryPage> {
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       decoration: BoxDecoration(
-                        color: (_showLowStockOnly || _selectedSupplierFilter != null || _selectedLocationFilter != null)
+                        color: (_showLowStockOnly || _selectedLocationFilter != null)
                             ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
                             : Colors.white,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: (_showLowStockOnly || _selectedSupplierFilter != null || _selectedLocationFilter != null)
+                          color: (_showLowStockOnly || _selectedLocationFilter != null)
                               ? Theme.of(context).colorScheme.primary
                               : Colors.grey.shade300,
                           width: 1.5,
@@ -626,7 +645,7 @@ class _InventoryPageState extends State<InventoryPage> {
                               children: [
                                 Icon(
                                   Icons.tune,
-                                  color: (_showLowStockOnly || _selectedSupplierFilter != null || _selectedLocationFilter != null)
+                                  color: (_showLowStockOnly || _selectedLocationFilter != null)
                                       ? Theme.of(context).colorScheme.primary
                                       : Colors.grey.shade600,
                                   size: 20,
@@ -635,13 +654,13 @@ class _InventoryPageState extends State<InventoryPage> {
                                 Text(
                                   "Filters",
                                   style: GoogleFonts.roboto(
-                                    color: (_showLowStockOnly || _selectedSupplierFilter != null || _selectedLocationFilter != null)
+                                    color: (_showLowStockOnly || _selectedLocationFilter != null)
                                         ? Theme.of(context).colorScheme.primary
                                         : Colors.grey.shade600,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                                if (_showLowStockOnly || _selectedSupplierFilter != null || _selectedLocationFilter != null)
+                                if (_showLowStockOnly || _selectedLocationFilter != null)
                                   Container(
                                     margin: const EdgeInsets.only(left: 8),
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -651,7 +670,6 @@ class _InventoryPageState extends State<InventoryPage> {
                                     ),
                                     child: Text(
                                       ((_showLowStockOnly ? 1 : 0) + 
-                                      (_selectedSupplierFilter != null ? 1 : 0) + 
                                       (_selectedLocationFilter != null ? 1 : 0)).toString(),
                                       style: const TextStyle(
                                         color: Colors.white,
@@ -689,7 +707,7 @@ class _InventoryPageState extends State<InventoryPage> {
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: _showAddInventoryDialog,
+                          onTap: showAddInventoryDialog,
                           borderRadius: BorderRadius.circular(16),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -861,7 +879,7 @@ class _InventoryPageState extends State<InventoryPage> {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  onTap: _showAddInventoryDialog,
+                  onTap: showAddInventoryDialog,
                   borderRadius: BorderRadius.circular(16),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -923,23 +941,18 @@ class _InventoryPageState extends State<InventoryPage> {
     
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+        ),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           // Only make tappable if it's per-item tracking
           onTap: isPerItemTracking ? () => _navigateToIndividualItems(item) : null,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Stack(
@@ -1339,17 +1352,7 @@ class _InventoryPageState extends State<InventoryPage> {
                           ),
                         ),
                       ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          item.supplierName ?? "No supplier",
-                          style: GoogleFonts.roboto(
-                            color: item.supplierName != null
-                                ? Colors.black87
-                                : Colors.grey.shade500,
-                          ),
-                        ),
-                      ),
+
                       Expanded(
                         flex: 2,
                         child: Text(
@@ -1516,7 +1519,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
   late TextEditingController _quantityController;
   late TextEditingController _lowStockController;
   
-  String? _selectedSupplierId;
+
   String? _selectedLocationId;
   bool _isLoading = false;
 
@@ -1527,7 +1530,7 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
     _inventoryNumberController = TextEditingController(text: widget.item?.inventoryNumber ?? '');
     _quantityController = TextEditingController(text: widget.item?.quantity.toString() ?? '0');
     _lowStockController = TextEditingController(text: widget.item?.lowStockThreshold.toString() ?? '5');
-    _selectedSupplierId = widget.item?.supplierId;
+
     _selectedLocationId = widget.item?.locationId;
   }
 
@@ -1553,7 +1556,6 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
             quantity: int.parse(_quantityController.text),
             lowStockThreshold: int.parse(_lowStockController.text),
             locationId: _selectedLocationId,
-            supplierId: _selectedSupplierId,
             trackingType: widget.trackingType ?? 'location',
           );
         } else {
@@ -1565,7 +1567,6 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
             quantity: int.parse(_quantityController.text),
             lowStockThreshold: int.parse(_lowStockController.text),
             locationId: _selectedLocationId,
-            supplierId: _selectedSupplierId,
             // Don't update tracking type on existing items
           );
         }
@@ -1671,52 +1672,24 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
                 ],
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      value: _selectedSupplierId,
-                      decoration: const InputDecoration(
-                        labelText: 'Supplier',
-                      ),
-                      items: [
-                        const DropdownMenuItem<String>(
-                          value: null,
-                          child: Text('No supplier'),
-                        ),
-                        ...widget.suppliers.map((supplier) => DropdownMenuItem<String>(
-                          value: supplier.id,
-                          child: Text(supplier.name),
-                        )),
-                      ],
-                      onChanged: (value) {
-                        if (mounted) setState(() => _selectedSupplierId = value);
-                      },
-                    ),
+              DropdownButtonFormField<String>(
+                value: _selectedLocationId,
+                decoration: const InputDecoration(
+                  labelText: 'Location',
+                ),
+                items: [
+                  const DropdownMenuItem<String>(
+                    value: null,
+                    child: Text('No location'),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      value: _selectedLocationId,
-                      decoration: const InputDecoration(
-                        labelText: 'Location',
-                      ),
-                      items: [
-                        const DropdownMenuItem<String>(
-                          value: null,
-                          child: Text('No location'),
-                        ),
-                        ...widget.locations.map((location) => DropdownMenuItem<String>(
-                          value: location.id,
-                          child: Text(location.name),
-                        )),
-                      ],
-                      onChanged: (value) {
-                        if (mounted) setState(() => _selectedLocationId = value);
-                      },
-                    ),
-                  ),
+                  ...widget.locations.map((location) => DropdownMenuItem<String>(
+                    value: location.id,
+                    child: Text(location.name),
+                  )),
                 ],
+                onChanged: (value) {
+                  if (mounted) setState(() => _selectedLocationId = value);
+                },
               ),
             ],
           ),
@@ -1752,18 +1725,14 @@ class _AddEditInventoryDialogState extends State<AddEditInventoryDialog> {
 // Filter Dialog
 class FilterDialog extends StatefulWidget {
   final bool showLowStockOnly;
-  final String? selectedSupplierId;
   final String? selectedLocationId;
-  final List<Supplier> suppliers;
   final List<Location> locations;
-  final Function(bool, String?, String?) onApplyFilters;
+  final Function(bool, String?) onApplyFilters;
 
   const FilterDialog({
     super.key,
     required this.showLowStockOnly,
-    required this.selectedSupplierId,
     required this.selectedLocationId,
-    required this.suppliers,
     required this.locations,
     required this.onApplyFilters,
   });
@@ -1774,14 +1743,12 @@ class FilterDialog extends StatefulWidget {
 
 class _FilterDialogState extends State<FilterDialog> {
   late bool _showLowStockOnly;
-  late String? _selectedSupplierId;
   late String? _selectedLocationId;
 
   @override
   void initState() {
     super.initState();
     _showLowStockOnly = widget.showLowStockOnly;
-    _selectedSupplierId = widget.selectedSupplierId;
     _selectedLocationId = widget.selectedLocationId;
   }
 
@@ -1789,14 +1756,13 @@ class _FilterDialogState extends State<FilterDialog> {
     if (mounted) {
       setState(() {
         _showLowStockOnly = false;
-        _selectedSupplierId = null;
         _selectedLocationId = null;
       });
     }
   }
 
   void _applyFilters() {
-    widget.onApplyFilters(_showLowStockOnly, _selectedSupplierId, _selectedLocationId);
+    widget.onApplyFilters(_showLowStockOnly, _selectedLocationId);
     Navigator.of(context).pop();
   }
 
@@ -1849,50 +1815,6 @@ class _FilterDialogState extends State<FilterDialog> {
                         }
                       },
                       contentPadding: EdgeInsets.zero,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            
-            // Supplier filter
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Supplier',
-                      style: GoogleFonts.roboto(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String?>(
-                      value: _selectedSupplierId,
-                      decoration: const InputDecoration(
-                        labelText: 'Filter by supplier',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('All suppliers'),
-                        ),
-                        ...widget.suppliers.map((supplier) => DropdownMenuItem<String?>(
-                          value: supplier.id,
-                          child: Text(supplier.name),
-                        )),
-                      ],
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedSupplierId = value;
-                        });
-                      },
                     ),
                   ],
                 ),
@@ -1957,183 +1879,6 @@ class _FilterDialogState extends State<FilterDialog> {
             foregroundColor: Colors.white,
           ),
           child: const Text('Apply Filters'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Dialog for selecting the tracking type when adding new inventory
-class TrackingTypeSelectionDialog extends StatelessWidget {
-  const TrackingTypeSelectionDialog({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      title: Row(
-        children: [
-          Icon(
-            Icons.inventory_2_outlined,
-            color: Theme.of(context).colorScheme.primary,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Text(
-            'How do you want to track this item?',
-            style: GoogleFonts.roboto(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: const Color(0xFF0D47A1),
-            ),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Choose the tracking method that best fits your needs:',
-              style: GoogleFonts.roboto(
-                fontSize: 14,
-                color: Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(height: 20),
-            
-            // Bulk Location Storage Option
-            InkWell(
-              onTap: () => Navigator.of(context).pop('location'),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.location_on_outlined,
-                        color: Theme.of(context).colorScheme.primary,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Bulk Location Storage',
-                            style: GoogleFonts.roboto(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey.shade800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Track items by quantity in specific locations. Best for bulk inventory like screws, cables, etc.',
-                            style: GoogleFonts.roboto(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 16,
-                      color: Colors.grey.shade400,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            
-            const SizedBox(height: 12),
-            
-            // Individual QR Items Option
-            InkWell(
-              onTap: () => Navigator.of(context).pop('per_item'),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFA726).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.qr_code,
-                        color: Color(0xFFFFA726),
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Individual QR Items',
-                            style: GoogleFonts.roboto(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey.shade800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Track each item individually with unique QR codes. Best for valuable items like laptops, tools, etc.',
-                            style: GoogleFonts.roboto(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 16,
-                      color: Colors.grey.shade400,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            'Cancel',
-            style: GoogleFonts.roboto(
-              color: Colors.grey.shade600,
-            ),
-          ),
         ),
       ],
     );

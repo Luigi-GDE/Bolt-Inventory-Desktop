@@ -570,9 +570,6 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
                     case 'edit':
                       _showItemDetailsDialog(item);
                       break;
-                    case 'view_qr':
-                      if (item.qrCode != null) _showQrCodeDialog(item);
-                      break;
                     case 'delete':
                       _deleteItem(item);
                       break;
@@ -589,17 +586,6 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
                       ],
                     ),
                   ),
-                  if (item.qrCode != null && item.qrCode!.isNotEmpty)
-                    const PopupMenuItem(
-                      value: 'view_qr',
-                      child: Row(
-                        children: [
-                          Icon(Icons.qr_code, size: 16),
-                          SizedBox(width: 8),
-                          Text('View QR Code'),
-                        ],
-                      ),
-                    ),
                   const PopupMenuItem(
                     value: 'delete',
                     child: Row(
@@ -985,39 +971,7 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
     return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
   }
 
-  void _showQrCodeDialog(InventoryItemDetail item) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('QR Code'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 200,
-              height: 200,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Center(
-                child: Text('QR Code Placeholder\n(Use qr_flutter package)'),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text('QR Code: ${item.qrCode}'),
-            Text('Generated Content: ${_itemDetailService.generateQrCodeContent(item)}'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
+
 
   void _deleteItem(InventoryItemDetail item) async {
     final confirmed = await showDialog<bool>(

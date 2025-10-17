@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'inventory_service.dart';
 import 'supplier_service.dart';
+import 'customer_service.dart';
 import 'notification_service.dart';
 import '../models/inventory_item.dart';
 import '../models/supplier.dart';
+import '../models/customer.dart';
 import '../models/notification.dart';
 
 class DataPreloaderService extends ChangeNotifier {
@@ -13,35 +15,42 @@ class DataPreloaderService extends ChangeNotifier {
 
   final InventoryService _inventoryService = InventoryService();
   final SupplierService _supplierService = SupplierService();
+  final CustomerService _customerService = CustomerService();
   final NotificationService _notificationService = NotificationService();
 
   List<InventoryItem>? _inventoryItems;
   List<Supplier>? _suppliers;
+  List<Customer>? _customers;
   List<AppNotification>? _notifications;
   List<InventoryItem>? _lowStockItems;
 
   bool _isLoadingInventory = false;
   bool _isLoadingSuppliers = false;
+  bool _isLoadingCustomers = false;
   bool _isLoadingNotifications = false;
 
   String? _inventoryError;
   String? _suppliersError;
+  String? _customersError;
   String? _notificationsError;
 
   List<InventoryItem>? get inventoryItems => _inventoryItems?.toList();
   List<Supplier>? get suppliers => _suppliers?.toList();
+  List<Customer>? get customers => _customers?.toList();
   List<AppNotification>? get notifications => _notifications?.toList();
   List<InventoryItem>? get lowStockItems => _lowStockItems?.toList();
 
   bool get isLoadingInventory => _isLoadingInventory;
   bool get isLoadingSuppliers => _isLoadingSuppliers;
+  bool get isLoadingCustomers => _isLoadingCustomers;
   bool get isLoadingNotifications => _isLoadingNotifications;
-  bool get isLoadingAny => _isLoadingInventory || _isLoadingSuppliers || _isLoadingNotifications;
+  bool get isLoadingAny => _isLoadingInventory || _isLoadingSuppliers || _isLoadingCustomers || _isLoadingNotifications;
 
   String? get inventoryError => _inventoryError;
   String? get suppliersError => _suppliersError;
+  String? get customersError => _customersError;
   String? get notificationsError => _notificationsError;
-  bool get hasErrors => _inventoryError != null || _suppliersError != null || _notificationsError != null;
+  bool get hasErrors => _inventoryError != null || _suppliersError != null || _customersError != null || _notificationsError != null;
 
   Future<bool> preloadAllData() async {
     debugPrint('🚀 Starting comprehensive data preload...');
@@ -50,6 +59,7 @@ class DataPreloaderService extends ChangeNotifier {
       final results = await Future.wait([
         _preloadInventoryData(),
         _preloadSupplierData(),
+        _preloadCustomerData(),
         _preloadNotificationData(),
       ], eagerError: false);
       
@@ -111,6 +121,26 @@ class DataPreloaderService extends ChangeNotifier {
     }
   }
 
+  Future<bool> _preloadCustomerData() async {
+    _isLoadingCustomers = true;
+    _customersError = null;
+    notifyListeners();
+    
+    try {
+      debugPrint('👥 Loading customer data...');
+      _customers = await _customerService.getAllCustomers();
+      debugPrint('✅ Customer data loaded: ${_customers?.length} customers');
+      return true;
+    } catch (e) {
+      _customersError = e.toString();
+      debugPrint('❌ Error loading customers: $e');
+      return false;
+    } finally {
+      _isLoadingCustomers = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> _preloadNotificationData() async {
     _isLoadingNotifications = true;
     _notificationsError = null;
@@ -137,6 +167,10 @@ class DataPreloaderService extends ChangeNotifier {
 
   Future<void> refreshSupplierData() async {
     await _preloadSupplierData();
+  }
+
+  Future<void> refreshCustomerData() async {
+    await _preloadCustomerData();
   }
 
   Future<void> refreshNotificationData() async {
@@ -250,6 +284,33 @@ class DataPreloaderService extends ChangeNotifier {
       _suppliers!.removeWhere((supplier) => supplier.id == supplierId);
       notifyListeners();
       debugPrint('🗑️ Removed supplier from cache: $supplierId');
+    }
+  }
+
+  void addCustomerToCache(Customer customer) {
+    if (_customers != null) {
+      _customers!.insert(0, customer);
+      notifyListeners();
+      debugPrint('➕ Added customer to cache: ${customer.name}');
+    }
+  }
+
+  void updateCustomerInCache(Customer updatedCustomer) {
+    if (_customers != null) {
+      final index = _customers!.indexWhere((customer) => customer.id == updatedCustomer.id);
+      if (index != -1) {
+        _customers![index] = updatedCustomer;
+        notifyListeners();
+        debugPrint('✏️ Updated customer in cache: ${updatedCustomer.name}');
+      }
+    }
+  }
+
+  void removeCustomerFromCache(String customerId) {
+    if (_customers != null) {
+      _customers!.removeWhere((customer) => customer.id == customerId);
+      notifyListeners();
+      debugPrint('🗑️ Removed customer from cache: $customerId');
     }
   }
 

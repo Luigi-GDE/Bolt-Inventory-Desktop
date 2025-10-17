@@ -207,8 +207,7 @@ class _ReportsPageState extends State<ReportsPage> {
         inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 0)).value = excel_lib.TextCellValue('Current Stock');
         inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: 0)).value = excel_lib.TextCellValue('Low Stock Threshold');
         inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: 0)).value = excel_lib.TextCellValue('Location');
-        inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: 0)).value = excel_lib.TextCellValue('Supplier');
-        inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: 0)).value = excel_lib.TextCellValue('Stock Status');
+        inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: 0)).value = excel_lib.TextCellValue('Stock Status');
         
         // Add inventory data
         for (int i = 0; i < _inventoryItems.length; i++) {
@@ -220,10 +219,9 @@ class _ReportsPageState extends State<ReportsPage> {
           inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: row)).value = excel_lib.IntCellValue(item.quantity);
           inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: row)).value = excel_lib.IntCellValue(item.lowStockThreshold);
           inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: row)).value = excel_lib.TextCellValue(item.locationName ?? 'No Location');
-          inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: row)).value = excel_lib.TextCellValue(item.supplierName ?? 'No Supplier');
           
           String status = item.quantity <= item.lowStockThreshold ? 'LOW STOCK' : 'OK';
-          inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: row)).value = excel_lib.TextCellValue(status);
+          inventorySheet.cell(excel_lib.CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: row)).value = excel_lib.TextCellValue(status);
         }
       }
 

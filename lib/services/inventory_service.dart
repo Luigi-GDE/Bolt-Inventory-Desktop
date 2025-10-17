@@ -13,18 +13,15 @@ class InventoryService {
           .from('inventory')
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''')
           .order('created_at', ascending: false);
       
       return (response as List).map((item) {
-        final supplierName = item['suppliers']?['name'] as String?;
         final locationName = item['locations']?['name'] as String?;
         
         return InventoryItem.fromJson({
           ...item,
-          'supplier_name': supplierName,
           'location_name': locationName,
         });
       }).toList();
@@ -40,19 +37,16 @@ class InventoryService {
           .from('inventory')
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''')
           .eq('tracking_type', 'per_item')
           .order('created_at', ascending: false);
       
       return (response as List).map((item) {
-        final supplierName = item['suppliers']?['name'] as String?;
         final locationName = item['locations']?['name'] as String?;
         
         return InventoryItem.fromJson({
           ...item,
-          'supplier_name': supplierName,
           'location_name': locationName,
         });
       }).toList();
@@ -71,7 +65,6 @@ class InventoryService {
           .from('inventory')
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''');
 
@@ -84,12 +77,10 @@ class InventoryService {
           .range(page * limit, (page + 1) * limit - 1);
       
       return (response as List).map((item) {
-        final supplierName = item['suppliers']?['name'] as String?;
         final locationName = item['locations']?['name'] as String?;
         
         return InventoryItem.fromJson({
           ...item,
-          'supplier_name': supplierName,
           'location_name': locationName,
         });
       }).toList();
@@ -137,18 +128,15 @@ class InventoryService {
           .from('inventory')
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''')
           .inFilter('item_name', itemNames);
       
       return (response as List).map((item) {
-        final supplierName = item['suppliers']?['name'] as String?;
         final locationName = item['locations']?['name'] as String?;
         
         return InventoryItem.fromJson({
           ...item,
-          'supplier_name': supplierName,
           'location_name': locationName,
         });
       }).toList();
@@ -163,18 +151,15 @@ class InventoryService {
           .from('inventory')
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''')
           .eq('id', id)
           .single();
       
-      final supplierName = response['suppliers']?['name'] as String?;
       final locationName = response['locations']?['name'] as String?;
       
       return InventoryItem.fromJson({
         ...response,
-        'supplier_name': supplierName,
         'location_name': locationName,
       });
     } catch (e) {
@@ -188,7 +173,6 @@ class InventoryService {
     required int quantity,
     required int lowStockThreshold,
     String? locationId,
-    String? supplierId,
     String trackingType = 'location',
   }) async {
     try {
@@ -199,7 +183,6 @@ class InventoryService {
         quantity: quantity,
         lowStockThreshold: lowStockThreshold,
         locationId: locationId,
-        supplierId: supplierId,
         trackingType: trackingType,
         createdAt: DateTime.now(),
       );
@@ -223,7 +206,6 @@ class InventoryService {
     required int quantity,
     required int lowStockThreshold,
     String? locationId,
-    String? supplierId,
     String? trackingType,
   }) async {
     try {
@@ -233,7 +215,6 @@ class InventoryService {
         'quantity': quantity,
         'low_stock_threshold': lowStockThreshold,
         'location_id': locationId,
-        'supplier_id': supplierId,
       };
       
       if (trackingType != null) {
@@ -285,19 +266,16 @@ class InventoryService {
           .from('inventory')
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''')
           .or('item_name.ilike.%$searchTerm%,inventory_number.ilike.%$searchTerm%')
           .order('created_at', ascending: false);
       
       return (response as List).map((item) {
-        final supplierName = item['suppliers']?['name'] as String?;
         final locationName = item['locations']?['name'] as String?;
         
         return InventoryItem.fromJson({
           ...item,
-          'supplier_name': supplierName,
           'location_name': locationName,
         });
       }).toList();
@@ -333,6 +311,23 @@ class InventoryService {
           .toList();
     } catch (e) {
       throw Exception('Failed to fetch locations: $e');
+    }
+  }
+
+  Future<Location> createLocation(String name, String qrCode) async {
+    try {
+      final response = await _client
+          .from('locations')
+          .insert({
+            'name': name,
+            'qr_code': qrCode,
+          })
+          .select()
+          .single();
+      
+      return Location.fromJson(response);
+    } catch (e) {
+      throw Exception('Failed to create location: $e');
     }
   }
 
@@ -386,17 +381,14 @@ class InventoryService {
           .eq('id', inventoryId)
           .select('''
             *,
-            suppliers(name),
             locations(name)
           ''')
           .single();
 
-      final supplierName = response['suppliers']?['name'] as String?;
       final locationName = response['locations']?['name'] as String?;
       
       return InventoryItem.fromJson({
         ...response,
-        'supplier_name': supplierName,
         'location_name': locationName,
       });
     } catch (e) {

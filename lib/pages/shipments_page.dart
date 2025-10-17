@@ -41,6 +41,10 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
   DateTime? _endDateFilter;
   String _sortOrder = 'newest'; // 'newest', 'oldest', 'name_asc', 'name_desc'
 
+  // Shipment details view state
+  bool _showingShipmentDetails = false;
+  Shipment? _selectedShipment;
+
   @override
   void initState() {
     super.initState();
@@ -780,7 +784,14 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
-      body: Column(
+      body: _showingShipmentDetails 
+          ? _buildShipmentDetailsView()
+          : _buildShipmentsListView(),
+    );
+  }
+
+  Widget _buildShipmentsListView() {
+    return Column(
         children: [
           // Header with search and filters
           Container(
@@ -993,7 +1004,59 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
             ),
           ),
         ],
-      ),
+    );
+  }
+
+  Widget _buildShipmentDetailsView() {
+    if (_selectedShipment == null) {
+      return const Center(child: Text('No shipment selected'));
+    }
+
+    return Column(
+      children: [
+        // Header with back button
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: _backToShipmentsList,
+                icon: const Icon(Icons.arrow_back),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.grey.shade100,
+                  shape: const CircleBorder(),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Text(
+                'Shipment Details',
+                style: GoogleFonts.roboto(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF4DB6AC),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Shipment details content
+        Expanded(
+          child: ShipmentDetailsPage(
+            shipment: _selectedShipment!,
+            showAppBar: false,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1239,12 +1302,23 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
   }
 
   void _navigateToShipmentDetails(Shipment shipment) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ShipmentDetailsPage(shipment: shipment),
-      ),
-    );
+    setState(() {
+      _showingShipmentDetails = true;
+      _selectedShipment = shipment;
+    });
+  }
+
+  // Method that can be called externally to show shipment details
+  void showShipmentDetails(Shipment shipment) {
+    _navigateToShipmentDetails(shipment);
+  }
+
+  // Method to go back to the shipments list
+  void _backToShipmentsList() {
+    setState(() {
+      _showingShipmentDetails = false;
+      _selectedShipment = null;
+    });
   }
 
   String _getStatusLabel(String status) {

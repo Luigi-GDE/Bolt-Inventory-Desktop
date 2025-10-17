@@ -8,10 +8,12 @@ import '../services/inventory_service.dart';
 
 class ShipmentDetailsPage extends StatefulWidget {
   final Shipment shipment;
+  final bool showAppBar;
 
   const ShipmentDetailsPage({
     super.key,
     required this.shipment,
+    this.showAppBar = true,
   });
 
   @override
@@ -270,7 +272,7 @@ class _ShipmentDetailsPageState extends State<ShipmentDetailsPage>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
-      appBar: AppBar(
+      appBar: widget.showAppBar ? AppBar(
         title: Text(
           'Shipment Details',
           style: GoogleFonts.roboto(
@@ -281,7 +283,7 @@ class _ShipmentDetailsPageState extends State<ShipmentDetailsPage>
         backgroundColor: const Color(0xFF4DB6AC),
         foregroundColor: Colors.white,
         elevation: 0,
-      ),
+      ) : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(

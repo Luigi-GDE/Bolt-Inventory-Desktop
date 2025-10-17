@@ -6,8 +6,8 @@ import '../models/supplier.dart';
 import '../models/customer.dart';
 import '../services/shipment_service.dart';
 import '../services/customer_service.dart';
-import '../pages/suppliers_page.dart';
-import '../pages/inventory_page.dart';
+// inventory creation moved to main Inventory page; no inline wizard here
+import '../main.dart';
 
 enum ShipmentWizardStep {
   basic,       // Type, basic info
@@ -80,6 +80,8 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   bool _showCustomerSearchResults = false;
   bool _showSupplierSearchResults = false;
   
+  // Services for creating new items (none needed here when navigating to Inventory page)
+  
   // Dynamic lists (for newly created items)
   List<InventoryItem> _allInventoryItems = [];
   List<Supplier> _allSuppliers = [];
@@ -103,6 +105,8 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
     _inventorySearchController.addListener(_filterInventoryItems);
     _customerSearchController.addListener(_filterCustomers);
     _supplierSearchController.addListener(_filterSuppliers);
+    
+  // Note: inline inventory creation removed; navigation to Inventory page is used instead.
     
     if (widget.shipment != null) {
       final shipment = widget.shipment!;
@@ -1371,7 +1375,8 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                         IconButton(
                           onPressed: quantity > 1 ? () {
                             setState(() {
-                              _itemQuantities[item.id] = quantity - 1;
+                              final newQuantity = quantity - 1;
+                              _itemQuantities[item.id] = newQuantity < 1 ? 1 : newQuantity;
                             });
                           } : null,
                           icon: const Icon(Icons.remove_circle_outline),
@@ -1384,6 +1389,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                         SizedBox(
                           width: 60,
                           child: TextFormField(
+                            key: ValueKey('quantity_field_${item.id}_$quantity'),
                             initialValue: quantity.toString(),
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
@@ -1408,9 +1414,9 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
                             ),
                             onChanged: (value) {
                               final newQuantity = int.tryParse(value);
-                              if (newQuantity != null && newQuantity > 0) {
+                              if (newQuantity != null && newQuantity >= 0) {
                                 setState(() {
-                                  _itemQuantities[item.id] = newQuantity;
+                                  _itemQuantities[item.id] = newQuantity < 1 ? 1 : newQuantity;
                                 });
                               }
                             },
@@ -1635,13 +1641,7 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: () {
-                  // Close the current dialog and navigate to inventory page
-                  Navigator.of(context).pop();
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (context) => const InventoryPage()),
-                  );
-                },
+                onPressed: _showCreateInventoryDialog,
                 icon: const Icon(Icons.add),
                 label: const Text('Create New Inventory Item'),
                 style: OutlinedButton.styleFrom(
@@ -2000,11 +2000,42 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
   void _showCreateSupplierDialog() {
     if (!mounted) return;
     
-    // Close the current dialog and navigate to suppliers page
+    // Close the dialog and show message to user
     Navigator.of(context).pop();
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (context) => const SuppliersPage()),
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('To create a new supplier, please go to the Contacts page and click "Add Supplier"'),
+        duration: Duration(seconds: 4),
+        backgroundColor: Colors.orange,
+      ),
     );
+  }
+
+  // Close the shipment wizard and navigate to the Inventory page
+  void _showCreateInventoryDialog() {
+    if (!mounted) return;
+
+    Navigator.of(context).pop(); // Close the dialog
+    
+    // Switch to the inventory tab in the main app (index 2 = Stock Overview)
+    try {
+      final homeState = boltDesktopHomeKey.currentState as dynamic;
+      if (homeState != null) {
+        homeState.setSelectedIndex(2); // Switch to inventory page
+        
+        // Wait a brief moment for the page to load, then trigger the add item dialog
+        Future.delayed(const Duration(milliseconds: 500), () {
+          try {
+            // Trigger the add item dialog through the main app
+            homeState.showInventoryAddDialog();
+          } catch (e) {
+            debugPrint('Could not trigger add item dialog: $e');
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('Could not switch to inventory tab: $e');
+    }
   }
 
   // Create new customer
@@ -2056,5 +2087,11 @@ class _ShipmentWizardDialogState extends State<ShipmentWizardDialog> {
     }
   }
 
+  // Locations and inventory service removed — user is navigated to main Inventory page
+
   // Create new inventory item
+  // NOTE: This wizard used to open an inline inventory creation dialog. Per product
+  // decision, creating an item from the shipment wizard should instead navigate
+  // the user to the Stock Overview (Inventory) page. The navigation-only
+  // _showCreateInventoryDialog above handles that behavior.
 }

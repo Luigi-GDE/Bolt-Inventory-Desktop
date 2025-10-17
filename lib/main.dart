@@ -9,9 +9,19 @@ import 'pages/home_page.dart';
 import 'pages/notifications_page.dart';
 import 'pages/inventory_page.dart';
 import 'pages/shipments_page.dart';
-import 'pages/suppliers_page.dart';
+import 'pages/contacts_page.dart';
 import 'pages/reports_page.dart';
 import 'pages/settings_page.dart';
+
+// Global key to allow other widgets to change the selected page on the main shell
+// Use a non-private generic State key to avoid exposing private types in public API.
+final GlobalKey<State> boltDesktopHomeKey = GlobalKey<State>();
+
+// Global key for the inventory page to trigger dialogs
+final GlobalKey<State> inventoryPageKey = GlobalKey<State>();
+
+// Global key for the shipments page to trigger dialogs and navigation
+final GlobalKey<State> shipmentsPageKey = GlobalKey<State>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -149,7 +159,7 @@ class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
       
       if (mounted) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const BoltDesktopHome()),
+          MaterialPageRoute(builder: (_) => BoltDesktopHome(key: boltDesktopHomeKey)),
         );
       }
     } catch (e) {
@@ -285,14 +295,14 @@ class BoltDesktopHome extends StatefulWidget {
 class _BoltDesktopHomeState extends State<BoltDesktopHome> {
   int _selectedIndex = 0;
 
-  final List<Widget> _pages = const [
-    HomePage(),
-    NotificationsPage(),
-    InventoryPage(),
-    ShipmentsPage(),
-    SuppliersPage(),
-    ReportsPage(),
-    SettingsPage(),
+  final List<Widget> _pages = [
+    const HomePage(),
+    const NotificationsPage(),
+    InventoryPage(key: inventoryPageKey),
+    ShipmentsPage(key: shipmentsPageKey),
+    const ContactsPage(),
+    const ReportsPage(),
+    const SettingsPage(),
   ];
 
   void _onItemTapped(int index) {
@@ -307,6 +317,28 @@ class _BoltDesktopHomeState extends State<BoltDesktopHome> {
       });
     }
   }
+
+  // Allows external widgets to programmatically change the selected sidebar index.
+  void setSelectedIndex(int index) {
+    if (index < 0 || index >= _pages.length) return;
+    if (mounted) {
+      setState(() => _selectedIndex = index);
+    }
+  }
+
+  // Trigger the add inventory dialog on the inventory page
+  void showInventoryAddDialog() {
+    try {
+      final inventoryState = inventoryPageKey.currentState as dynamic;
+      if (inventoryState != null) {
+        inventoryState.showAddInventoryDialog();
+      }
+    } catch (e) {
+      debugPrint('Could not trigger inventory add dialog: $e');
+    }
+  }
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -351,7 +383,7 @@ class _BoltDesktopHomeState extends State<BoltDesktopHome> {
                           ),
                           SidebarItem(
                             icon: Icons.people,
-                            label: "Suppliers",
+                            label: "Contacts",
                             selected: _selectedIndex == 4,
                             onTap: () => _onItemTapped(4),
                           ),

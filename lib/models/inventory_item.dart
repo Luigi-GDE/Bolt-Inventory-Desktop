@@ -7,13 +7,11 @@ class InventoryItem {
   final int quantity;
   final int lowStockThreshold;
   final String? locationId;
-  final String? supplierId;
   final String trackingType;
   final DateTime createdAt;
 
   // Additional fields for display
   final String? locationName;
-  final String? supplierName;
 
   InventoryItem({
     required this.id,
@@ -22,11 +20,9 @@ class InventoryItem {
     required this.quantity,
     required this.lowStockThreshold,
     this.locationId,
-    this.supplierId,
     this.trackingType = 'location',
     required this.createdAt,
     this.locationName,
-    this.supplierName,
   });
 
   // Convert from Supabase JSON to InventoryItem object
@@ -38,11 +34,9 @@ class InventoryItem {
       quantity: json['quantity'] as int,
       lowStockThreshold: json['low_stock_threshold'] as int,
       locationId: json['location_id'] as String?,
-      supplierId: json['supplier_id'] as String?,
       trackingType: json['tracking_type'] as String? ?? 'location',
       createdAt: DateTime.parse(json['created_at'] as String),
       locationName: json['location_name'] as String?,
-      supplierName: json['supplier_name'] as String?,
     );
   }
 
@@ -55,7 +49,6 @@ class InventoryItem {
       'quantity': quantity,
       'low_stock_threshold': lowStockThreshold,
       'location_id': locationId,
-      'supplier_id': supplierId,
       'tracking_type': trackingType,
       'created_at': createdAt.toIso8601String(),
     };
@@ -69,7 +62,6 @@ class InventoryItem {
       'quantity': quantity,
       'low_stock_threshold': lowStockThreshold,
       'location_id': locationId,
-      'supplier_id': supplierId,
       'tracking_type': trackingType,
     };
   }
@@ -82,11 +74,9 @@ class InventoryItem {
     int? quantity,
     int? lowStockThreshold,
     String? locationId,
-    String? supplierId,
     String? trackingType,
     DateTime? createdAt,
     String? locationName,
-    String? supplierName,
   }) {
     return InventoryItem(
       id: id ?? this.id,
@@ -95,11 +85,9 @@ class InventoryItem {
       quantity: quantity ?? this.quantity,
       lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
       locationId: locationId ?? this.locationId,
-      supplierId: supplierId ?? this.supplierId,
       trackingType: trackingType ?? this.trackingType,
       createdAt: createdAt ?? this.createdAt,
       locationName: locationName ?? this.locationName,
-      supplierName: supplierName ?? this.supplierName,
     );
   }
 
@@ -168,7 +156,6 @@ class InventoryItem {
         other.quantity == quantity &&
         other.lowStockThreshold == lowStockThreshold &&
         other.locationId == locationId &&
-        other.supplierId == supplierId &&
         other.createdAt == createdAt;
   }
 
@@ -180,7 +167,6 @@ class InventoryItem {
         quantity.hashCode ^
         lowStockThreshold.hashCode ^
         locationId.hashCode ^
-        supplierId.hashCode ^
         createdAt.hashCode;
   }
 }

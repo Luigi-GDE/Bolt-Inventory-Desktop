@@ -146,20 +146,20 @@ class InventoryItemDetailService {
       final items = <Map<String, dynamic>>[];
       
       for (int i = 1; i <= quantity; i++) {
-        final serialNumber = serialNumberPrefix != null ? '$serialNumberPrefix-${i.toString().padLeft(4, '0')}' : null;
-        // Generate a temporary ID for QR code generation
-        final tempItemId = '${DateTime.now().millisecondsSinceEpoch}-$i';
-        final qrCode = generateQrCodes ? '$inventoryId:$tempItemId' : null; // Format: inventory_id:item_id
+        final serialNumber = serialNumberPrefix != null && serialNumberPrefix.isNotEmpty 
+            ? '$serialNumberPrefix-${i.toString().padLeft(4, '0')}' 
+            : 'ITEM-${DateTime.now().millisecondsSinceEpoch}-${i.toString().padLeft(4, '0')}';
         
         items.add({
           'inventory_id': inventoryId,
           'serial_number': serialNumber,
-          'qr_code': qrCode,
+          'qr_code': null, // Will be updated after insertion with actual ID
           'status': ItemStatus.inStock.value,
           'created_at': DateTime.now().toIso8601String(),
         });
       }
 
+      // Insert items first to get actual IDs
       final response = await _client
           .from('inventory_items')
           .insert(items)
@@ -168,7 +168,36 @@ class InventoryItemDetailService {
             inventory(item_name, inventory_number)
           ''');
       
-      return (response as List).map((item) => InventoryItemDetail.fromJson(item)).toList();
+      final createdItems = (response as List).map((item) => InventoryItemDetail.fromJson(item)).toList();
+      
+      // Update QR codes with actual IDs if QR generation is enabled
+      if (generateQrCodes) {
+        final updates = <Future<void>>[];
+        for (final item in createdItems) {
+          final qrCode = '$inventoryId:${item.id}'; // Format: inventory_id:item_id
+          updates.add(
+            _client
+                .from('inventory_items')
+                .update({'qr_code': qrCode})
+                .eq('id', item.id)
+          );
+        }
+        await Future.wait(updates);
+        
+        // Return updated items with QR codes
+        return createdItems.map((item) => InventoryItemDetail(
+          id: item.id,
+          inventoryId: item.inventoryId,
+          serialNumber: item.serialNumber,
+          qrCode: '$inventoryId:${item.id}',
+          status: item.status,
+          createdAt: item.createdAt,
+          itemName: item.itemName,
+          inventoryNumber: item.inventoryNumber,
+        )).toList();
+      }
+      
+      return createdItems;
     } catch (e) {
       throw Exception('Failed to bulk create inventory items: $e');
     }
