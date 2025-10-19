@@ -286,11 +286,13 @@ class ShipmentService {
         }
 
         // 3. Update inventory quantities
+        // NOTE: Outgoing shipment inventory removal is disabled per user request
         if (type == 'outgoing') {
-          await _client
-              .from('inventory')
-              .update({'quantity': inventory.quantity - quantity})
-              .eq('id', inventory.id);
+          // TODO: Re-enable when inventory reduction is needed
+          // await _client
+          //     .from('inventory')
+          //     .update({'quantity': inventory.quantity - quantity})
+          //     .eq('id', inventory.id);
         } else {
           await _client
               .from('inventory')

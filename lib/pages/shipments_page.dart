@@ -1319,6 +1319,8 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
       _showingShipmentDetails = false;
       _selectedShipment = null;
     });
+    // Reload data to ensure any changes made in the details page are reflected
+    _loadData();
   }
 
   String _getStatusLabel(String status) {

@@ -171,7 +171,7 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
     }
   }
 
-  void _showAddItemDialog() {
+  void _showAddItemsDialog() {
     if (_selectedInventoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select an inventory type first')),
@@ -181,56 +181,19 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
 
     showDialog(
       context: context,
-      builder: (context) => AddItemDialog(
-        inventoryId: _selectedInventoryId!,
-        onSave: (item) async {
-          final messenger = ScaffoldMessenger.of(context);
-          try {
-            await _itemDetailService.createItem(
-              inventoryId: item['inventoryId'],
-              serialNumber: item['serialNumber'],
-              qrCode: item['qrCode'],
-              status: item['status'],
-            );
-            _loadItemsForInventory(_selectedInventoryId!);
-            
-            // Notify parent to refresh inventory data
-            if (widget.onInventoryChanged != null) {
-              widget.onInventoryChanged!();
-            }
-            
-            if (mounted) {
-              messenger.showSnackBar(
-                const SnackBar(content: Text('Item created successfully')),
-              );
-            }
-          } catch (e) {
-            if (mounted) {
-              messenger.showSnackBar(
-                SnackBar(content: Text('Error creating item: $e')),
-              );
-            }
-          }
-        },
-      ),
-    );
-  }
-
-  void _showBulkAddDialog() {
-    if (_selectedInventoryId == null) return;
-
-    showDialog(
-      context: context,
-      builder: (context) => BulkAddItemsDialog(
+      builder: (context) => AddItemsDialog(
         inventoryId: _selectedInventoryId!,
         onSave: (data) async {
           final messenger = ScaffoldMessenger.of(context);
           try {
+            final quantity = data['quantity'] as int;
+            // Always use bulk creation logic since we're auto-generating everything
             await _itemDetailService.bulkCreateItems(
               inventoryId: data['inventoryId'],
-              quantity: data['quantity'],
+              quantity: quantity,
               serialNumberPrefix: data['serialPrefix'],
               generateQrCodes: data['generateQrCodes'],
+              status: data['status'],
             );
             _loadItemsForInventory(_selectedInventoryId!);
             
@@ -240,8 +203,11 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
             }
             
             if (mounted) {
+              final message = quantity == 1 
+                  ? 'Item created successfully'
+                  : '$quantity items created successfully';
               messenger.showSnackBar(
-                SnackBar(content: Text('${data['quantity']} items created successfully')),
+                SnackBar(content: Text(message)),
               );
             }
           } catch (e) {
@@ -416,29 +382,14 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // Add Item button
+                    // Add Items button
                     ElevatedButton.icon(
-                      onPressed: _showAddItemDialog,
+                      onPressed: _showAddItemsDialog,
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add Item'),
+                      label: const Text('Add Items'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF4DB6AC),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        minimumSize: const Size(0, 40),
-                        textStyle: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // Bulk Add button
-                    ElevatedButton.icon(
-                      onPressed: _showBulkAddDialog,
-                      icon: const Icon(Icons.add_box, size: 18),
-                      label: const Text('Bulk Add'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF4DB6AC),
-                        side: const BorderSide(color: Color(0xFF4DB6AC)),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         minimumSize: const Size(0, 40),
                         textStyle: const TextStyle(fontSize: 14),
@@ -1022,51 +973,183 @@ class _ItemDetailManagementPageState extends State<ItemDetailManagementPage> {
 // Dialog widgets would go here (AddItemDialog, BulkAddItemsDialog)
 // Simplified versions for now:
 
-class AddItemDialog extends StatefulWidget {
+class AddItemsDialog extends StatefulWidget {
   final String inventoryId;
   final Function(Map<String, dynamic>) onSave;
 
-  const AddItemDialog({super.key, required this.inventoryId, required this.onSave});
+  const AddItemsDialog({super.key, required this.inventoryId, required this.onSave});
 
   @override
-  State<AddItemDialog> createState() => _AddItemDialogState();
+  State<AddItemsDialog> createState() => _AddItemsDialogState();
 }
 
-class _AddItemDialogState extends State<AddItemDialog> {
+class _AddItemsDialogState extends State<AddItemsDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _serialController = TextEditingController();
-  final _qrController = TextEditingController();
   ItemStatus _status = ItemStatus.inStock;
+  int _quantity = 1;
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add New Item'),
+      title: const Text('Add Items'),
       content: Form(
         key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _serialController,
-              decoration: const InputDecoration(labelText: 'Serial Number'),
-            ),
-            TextFormField(
-              controller: _qrController,
-              decoration: const InputDecoration(labelText: 'QR Code'),
-            ),
-            DropdownButtonFormField<ItemStatus>(
-              value: _status,
-              decoration: const InputDecoration(labelText: 'Status'),
-              items: ItemStatus.values.map((status) {
-                return DropdownMenuItem(
-                  value: status,
-                  child: Text(status.displayName),
-                );
-              }).toList(),
-              onChanged: (value) => setState(() => _status = value!),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Quantity selector with spinbox-like functionality
+              Row(
+                children: [
+                  Text(
+                    'Quantity:',
+                    style: GoogleFonts.roboto(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade400),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
+                          icon: const Icon(Icons.remove),
+                          padding: const EdgeInsets.all(8),
+                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          constraints: const BoxConstraints(minWidth: 60),
+                          child: Text(
+                            _quantity.toString(),
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.roboto(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _quantity < 100 ? () => setState(() => _quantity++) : null,
+                          icon: const Icon(Icons.add),
+                          padding: const EdgeInsets.all(8),
+                          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              
+              // Status selector for all items
+              DropdownButtonFormField<ItemStatus>(
+                value: _status,
+                decoration: const InputDecoration(
+                  labelText: 'Status',
+                  border: OutlineInputBorder(),
+                ),
+                items: ItemStatus.values.map((status) {
+                  return DropdownMenuItem(
+                    value: status,
+                    child: Text(status.displayName),
+                  );
+                }).toList(),
+                onChanged: (value) => setState(() => _status = value!),
+              ),
+              const SizedBox(height: 20),
+              
+              // Auto-generation info
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4DB6AC).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF4DB6AC).withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome,
+                          color: const Color(0xFF4DB6AC),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Auto-Generated Items',
+                          style: GoogleFonts.roboto(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF4DB6AC),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'The following will be automatically generated for each item:',
+                      style: GoogleFonts.roboto(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(Icons.qr_code, size: 16, color: Colors.grey.shade600),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Unique QR codes',
+                          style: GoogleFonts.roboto(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.numbers, size: 16, color: Colors.grey.shade600),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Serial numbers: ITEM-[timestamp]-0001, ITEM-[timestamp]-0002, etc.',
+                            style: GoogleFonts.roboto(
+                              fontSize: 11,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -1076,78 +1159,21 @@ class _AddItemDialogState extends State<AddItemDialog> {
         ),
         ElevatedButton(
           onPressed: () {
+            // Always use bulk creation logic since we're auto-generating everything
             widget.onSave({
               'inventoryId': widget.inventoryId,
-              'serialNumber': _serialController.text.isEmpty ? null : _serialController.text,
-              'qrCode': _qrController.text.isEmpty ? null : _qrController.text,
+              'quantity': _quantity,
+              'serialPrefix': null, // Always use default auto-generated format
+              'generateQrCodes': true, // Always generate QR codes
               'status': _status,
             });
             Navigator.pop(context);
           },
-          child: const Text('Save'),
-        ),
-      ],
-    );
-  }
-}
-
-class BulkAddItemsDialog extends StatefulWidget {
-  final String inventoryId;
-  final Function(Map<String, dynamic>) onSave;
-
-  const BulkAddItemsDialog({super.key, required this.inventoryId, required this.onSave});
-
-  @override
-  State<BulkAddItemsDialog> createState() => _BulkAddItemsDialogState();
-}
-
-class _BulkAddItemsDialogState extends State<BulkAddItemsDialog> {
-  final _quantityController = TextEditingController();
-  final _serialPrefixController = TextEditingController();
-  bool _generateQrCodes = true;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Bulk Add Items'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextFormField(
-            controller: _quantityController,
-            decoration: const InputDecoration(labelText: 'Quantity'),
-            keyboardType: TextInputType.number,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF4DB6AC),
+            foregroundColor: Colors.white,
           ),
-          TextFormField(
-            controller: _serialPrefixController,
-            decoration: const InputDecoration(labelText: 'Serial Number Prefix'),
-          ),
-          CheckboxListTile(
-            title: const Text('Generate QR Codes'),
-            value: _generateQrCodes,
-            onChanged: (value) => setState(() => _generateQrCodes = value!),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            final quantity = int.tryParse(_quantityController.text) ?? 0;
-            if (quantity > 0) {
-              widget.onSave({
-                'inventoryId': widget.inventoryId,
-                'quantity': quantity,
-                'serialPrefix': _serialPrefixController.text.isEmpty ? null : _serialPrefixController.text,
-                'generateQrCodes': _generateQrCodes,
-              });
-              Navigator.pop(context);
-            }
-          },
-          child: const Text('Create'),
+          child: Text(_quantity == 1 ? 'Add Item' : 'Add $_quantity Items'),
         ),
       ],
     );

@@ -141,6 +141,7 @@ class InventoryItemDetailService {
     required int quantity,
     String? serialNumberPrefix,
     bool generateQrCodes = true,
+    ItemStatus status = ItemStatus.inStock,
   }) async {
     try {
       final items = <Map<String, dynamic>>[];
@@ -154,7 +155,7 @@ class InventoryItemDetailService {
           'inventory_id': inventoryId,
           'serial_number': serialNumber,
           'qr_code': null, // Will be updated after insertion with actual ID
-          'status': ItemStatus.inStock.value,
+          'status': status.value,
           'created_at': DateTime.now().toIso8601String(),
         });
       }
