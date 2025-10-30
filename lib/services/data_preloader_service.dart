@@ -53,7 +53,7 @@ class DataPreloaderService extends ChangeNotifier {
   bool get hasErrors => _inventoryError != null || _suppliersError != null || _customersError != null || _notificationsError != null;
 
   Future<bool> preloadAllData() async {
-    debugPrint('🚀 Starting comprehensive data preload...');
+    debugPrint('Starting comprehensive data preload...');
     
     try {
       final results = await Future.wait([
@@ -65,12 +65,12 @@ class DataPreloaderService extends ChangeNotifier {
       
       final allSuccessful = results.every((success) => success);
       debugPrint(allSuccessful 
-          ? '✅ Data preload completed successfully' 
-          : '⚠️ Data preload completed with some errors');
+          ? 'Data preload completed successfully' 
+          : 'Data preload completed with some errors');
       
       return allSuccessful;
     } catch (e) {
-      debugPrint('❌ Critical error during data preload: $e');
+      debugPrint('Critical error during data preload: $e');
       return false;
     }
   }
@@ -81,7 +81,7 @@ class DataPreloaderService extends ChangeNotifier {
     notifyListeners();
     
     try {
-      debugPrint('📦 Loading inventory data...');
+      debugPrint('Loading inventory data...');
       final results = await Future.wait([
         _inventoryService.getAllInventoryItems(),
         _inventoryService.getLowStockItems(),
@@ -89,11 +89,11 @@ class DataPreloaderService extends ChangeNotifier {
       
       _inventoryItems = results[0];
       _lowStockItems = results[1];
-      debugPrint('✅ Inventory data loaded: ${_inventoryItems?.length} items');
+      debugPrint('Inventory data loaded: ${_inventoryItems?.length} items');
       return true;
     } catch (e) {
       _inventoryError = e.toString();
-      debugPrint('❌ Error loading inventory: $e');
+      debugPrint('Error loading inventory: $e');
       return false;
     } finally {
       _isLoadingInventory = false;
@@ -107,13 +107,13 @@ class DataPreloaderService extends ChangeNotifier {
     notifyListeners();
     
     try {
-      debugPrint('🏢 Loading supplier data...');
+      debugPrint('Loading supplier data...');
       _suppliers = await _supplierService.getAllSuppliers();
-      debugPrint('✅ Supplier data loaded: ${_suppliers?.length} suppliers');
+      debugPrint('Supplier data loaded: ${_suppliers?.length} suppliers');
       return true;
     } catch (e) {
       _suppliersError = e.toString();
-      debugPrint('❌ Error loading suppliers: $e');
+      debugPrint('Error loading suppliers: $e');
       return false;
     } finally {
       _isLoadingSuppliers = false;
@@ -127,13 +127,13 @@ class DataPreloaderService extends ChangeNotifier {
     notifyListeners();
     
     try {
-      debugPrint('👥 Loading customer data...');
+      debugPrint('Loading customer data...');
       _customers = await _customerService.getAllCustomers();
-      debugPrint('✅ Customer data loaded: ${_customers?.length} customers');
+      debugPrint('Customer data loaded: ${_customers?.length} customers');
       return true;
     } catch (e) {
       _customersError = e.toString();
-      debugPrint('❌ Error loading customers: $e');
+      debugPrint('Error loading customers: $e');
       return false;
     } finally {
       _isLoadingCustomers = false;
@@ -147,13 +147,13 @@ class DataPreloaderService extends ChangeNotifier {
     notifyListeners();
     
     try {
-      debugPrint('🔔 Loading notification data...');
+      debugPrint('Loading notification data...');
       _notifications = await _notificationService.getAllNotifications();
-      debugPrint('✅ Notification data loaded: ${_notifications?.length} notifications');
+      debugPrint('Notification data loaded: ${_notifications?.length} notifications');
       return true;
     } catch (e) {
       _notificationsError = e.toString();
-      debugPrint('❌ Error loading notifications: $e');
+      debugPrint('Error loading notifications: $e');
       return false;
     } finally {
       _isLoadingNotifications = false;
@@ -178,7 +178,7 @@ class DataPreloaderService extends ChangeNotifier {
   }
 
   Future<void> refreshAllData() async {
-    debugPrint('🔄 Refreshing all data...');
+    debugPrint('Refreshing all data...');
     await preloadAllData();
   }
 
@@ -191,7 +191,7 @@ class DataPreloaderService extends ChangeNotifier {
     _suppliersError = null;
     _notificationsError = null;
     notifyListeners();
-    debugPrint('🗑️ Cache cleared');
+    debugPrint('Cache cleared');
   }
 
   bool get isDataFresh {
@@ -200,12 +200,12 @@ class DataPreloaderService extends ChangeNotifier {
 
   void addInventoryItemToCache(InventoryItem item) {
     if (_inventoryItems == null) {
-      debugPrint('⚠️ Cannot add to cache: inventory cache not initialized');
+      debugPrint('Cannot add to cache: inventory cache not initialized');
       return;
     }
     
     if (_inventoryItems!.any((existing) => existing.id == item.id)) {
-      debugPrint('⚠️ Inventory item already exists in cache: ${item.itemName}');
+      debugPrint('Inventory item already exists in cache: ${item.itemName}');
       return;
     }
     
@@ -216,18 +216,18 @@ class DataPreloaderService extends ChangeNotifier {
     }
     
     notifyListeners();
-    debugPrint('➕ Added inventory item to cache: ${item.itemName}');
+    debugPrint('Added inventory item to cache: ${item.itemName}');
   }
 
   void updateInventoryItemInCache(InventoryItem updatedItem) {
     if (_inventoryItems == null) {
-      debugPrint('⚠️ Cannot update cache: inventory cache not initialized');
+      debugPrint('Cannot update cache: inventory cache not initialized');
       return;
     }
     
     final index = _inventoryItems!.indexWhere((item) => item.id == updatedItem.id);
     if (index == -1) {
-      debugPrint('⚠️ Item not found in cache for update: ${updatedItem.itemName}');
+      debugPrint('Item not found in cache for update: ${updatedItem.itemName}');
       return;
     }
     
@@ -248,7 +248,7 @@ class DataPreloaderService extends ChangeNotifier {
     }
     
     notifyListeners();
-    debugPrint('✏️ Updated inventory item in cache: ${updatedItem.itemName}');
+    debugPrint('Updated inventory item in cache: ${updatedItem.itemName}');
   }
 
   void removeInventoryItemFromCache(String itemId) {
@@ -256,7 +256,7 @@ class DataPreloaderService extends ChangeNotifier {
       _inventoryItems!.removeWhere((item) => item.id == itemId);
       _lowStockItems?.removeWhere((item) => item.id == itemId);
       notifyListeners();
-      debugPrint('🗑️ Removed inventory item from cache: $itemId');
+      debugPrint('Removed inventory item from cache: $itemId');
     }
   }
 
@@ -264,7 +264,7 @@ class DataPreloaderService extends ChangeNotifier {
     if (_suppliers != null) {
       _suppliers!.insert(0, supplier);
       notifyListeners();
-      debugPrint('➕ Added supplier to cache: ${supplier.name}');
+      debugPrint('Added supplier to cache: ${supplier.name}');
     }
   }
 
@@ -274,7 +274,7 @@ class DataPreloaderService extends ChangeNotifier {
       if (index != -1) {
         _suppliers![index] = updatedSupplier;
         notifyListeners();
-        debugPrint('✏️ Updated supplier in cache: ${updatedSupplier.name}');
+        debugPrint('Updated supplier in cache: ${updatedSupplier.name}');
       }
     }
   }
@@ -283,7 +283,7 @@ class DataPreloaderService extends ChangeNotifier {
     if (_suppliers != null) {
       _suppliers!.removeWhere((supplier) => supplier.id == supplierId);
       notifyListeners();
-      debugPrint('🗑️ Removed supplier from cache: $supplierId');
+      debugPrint('Removed supplier from cache: $supplierId');
     }
   }
 
@@ -291,7 +291,7 @@ class DataPreloaderService extends ChangeNotifier {
     if (_customers != null) {
       _customers!.insert(0, customer);
       notifyListeners();
-      debugPrint('➕ Added customer to cache: ${customer.name}');
+      debugPrint('Added customer to cache: ${customer.name}');
     }
   }
 
@@ -301,7 +301,7 @@ class DataPreloaderService extends ChangeNotifier {
       if (index != -1) {
         _customers![index] = updatedCustomer;
         notifyListeners();
-        debugPrint('✏️ Updated customer in cache: ${updatedCustomer.name}');
+        debugPrint('Updated customer in cache: ${updatedCustomer.name}');
       }
     }
   }
@@ -310,7 +310,7 @@ class DataPreloaderService extends ChangeNotifier {
     if (_customers != null) {
       _customers!.removeWhere((customer) => customer.id == customerId);
       notifyListeners();
-      debugPrint('🗑️ Removed customer from cache: $customerId');
+      debugPrint('Removed customer from cache: $customerId');
     }
   }
 
@@ -318,7 +318,7 @@ class DataPreloaderService extends ChangeNotifier {
     if (_notifications != null) {
       _notifications!.insert(0, notification);
       notifyListeners();
-      debugPrint('➕ Added notification to cache');
+      debugPrint('Added notification to cache');
     }
   }
 
@@ -328,7 +328,7 @@ class DataPreloaderService extends ChangeNotifier {
       if (index != -1) {
         _notifications![index] = updatedNotification;
         notifyListeners();
-        debugPrint('✏️ Updated notification in cache');
+        debugPrint('Updated notification in cache');
       }
     }
   }
@@ -337,7 +337,7 @@ class DataPreloaderService extends ChangeNotifier {
     if (_notifications != null) {
       _notifications!.removeWhere((notif) => notif.id == notificationId);
       notifyListeners();
-      debugPrint('🗑️ Removed notification from cache: $notificationId');
+      debugPrint('Removed notification from cache: $notificationId');
     }
   }
 }

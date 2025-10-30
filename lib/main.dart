@@ -28,12 +28,12 @@ Future<void> main() async {
   
   try {
     await SupabaseConfig.initialize();
-    debugPrint('✅ Supabase initialized successfully');
+    debugPrint('Supabase initialized successfully');
     
     _configureDesktopWindow();
     
   } catch (e) {
-    debugPrint('❌ Initialization error: $e');
+    debugPrint('Initialization error: $e');
   }
   
   runApp(const BoltDesktopApp());
@@ -42,7 +42,7 @@ Future<void> main() async {
 void _configureDesktopWindow() {
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     setWindowMinSize(const Size(1200, 800));
-    debugPrint('🖥️ Desktop window configured');
+    debugPrint('Desktop window configured');
   }
 }
 

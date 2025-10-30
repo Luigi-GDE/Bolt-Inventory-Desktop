@@ -48,7 +48,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         _errorMessage = null;
       });
       
-      debugPrint('✅ Using preloaded notifications: ${_notifications.length} notifications');
+      debugPrint('Using preloaded notifications: ${_notifications.length} notifications');
       return true;
     }
     
@@ -57,7 +57,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   /// Manual notification loading with error handling
   Future<void> _loadNotificationsManually() async {
-    debugPrint('⏳ Preloaded notifications unavailable, loading manually...');
+    debugPrint('Preloaded notifications unavailable, loading manually...');
     
     setState(() {
       _isLoading = true;
@@ -74,7 +74,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           _notifications = notifications;
           _isLoading = false;
         });
-        debugPrint('✅ Manual notification loading completed: ${notifications.length} notifications');
+        debugPrint('Manual notification loading completed: ${notifications.length} notifications');
       }
     } catch (e) {
       if (mounted) {
@@ -82,7 +82,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           _errorMessage = 'Failed to load notifications: $e';
           _isLoading = false;
         });
-        debugPrint('❌ Error loading notifications: $e');
+        debugPrint('Error loading notifications: $e');
       }
     }
   }

@@ -162,7 +162,7 @@ class _InventoryPageState extends State<InventoryPage> {
   Future<void> _loadInitialData({bool forceRefresh = false}) async {
     // Use cache if valid and not forcing refresh
     if (!forceRefresh && _isCacheValid && _cachedItems.isNotEmpty) {
-      debugPrint('📦 Using cached inventory data (${_cachedItems.length} items)');
+      debugPrint('Using cached inventory data (${_cachedItems.length} items)');
       if (mounted) {
         setState(() {
           _inventoryItems = List.from(_cachedItems);
@@ -180,7 +180,7 @@ class _InventoryPageState extends State<InventoryPage> {
       return;
     }
 
-    debugPrint('🔄 Loading fresh inventory data...');
+    debugPrint('Loading fresh inventory data...');
     if (mounted) {
       setState(() {
         _isLoading = true;
@@ -214,7 +214,7 @@ class _InventoryPageState extends State<InventoryPage> {
         });
       }
       
-      debugPrint('✅ Loaded and cached ${_inventoryItems.length} items');
+      debugPrint('Loaded and cached ${_inventoryItems.length} items');
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -223,7 +223,7 @@ class _InventoryPageState extends State<InventoryPage> {
           _isInitialLoading = false;
         });
       }
-      debugPrint('❌ Error loading inventory: $e');
+      debugPrint('Error loading inventory: $e');
     }
   }
 
@@ -271,7 +271,7 @@ class _InventoryPageState extends State<InventoryPage> {
         });
       }
       
-      debugPrint('📦 Loaded ${newItems.length} more items (total: ${_inventoryItems.length})');
+      debugPrint('Loaded ${newItems.length} more items (total: ${_inventoryItems.length})');
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -279,7 +279,7 @@ class _InventoryPageState extends State<InventoryPage> {
           _isLoadingMore = false;
         });
       }
-      debugPrint('❌ Error loading more items: $e');
+      debugPrint('Error loading more items: $e');
     }
   }
 

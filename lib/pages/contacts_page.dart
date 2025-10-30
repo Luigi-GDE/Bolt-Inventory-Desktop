@@ -435,7 +435,7 @@ class _SuppliersTabState extends State<SuppliersTab> {
                             ],
                           ),
                         )
-                      : Expanded(
+                      : Container(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: LayoutBuilder(
@@ -969,7 +969,7 @@ class _CustomersTabState extends State<CustomersTab> {
                             ],
                           ),
                         )
-                      : Expanded(
+                      : Container(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: LayoutBuilder(
