@@ -111,6 +111,32 @@ class _SuppliersTabState extends State<SuppliersTab> {
     _searchController.addListener(_filterSuppliers);
   }
 
+  Future<void> _reloadSuppliersFromDatabase() async {
+    try {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+
+      final suppliers = await _supplierService.getAllSuppliers();
+      
+      if (mounted) {
+        setState(() {
+          _suppliers = suppliers;
+          _isLoading = false;
+        });
+        _filterSuppliers(); // Apply current search filter
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -177,16 +203,10 @@ class _SuppliersTabState extends State<SuppliersTab> {
       builder: (dialogContext) => AddEditSupplierDialog(
         onSave: (name, contactInfo) async {
           try {
-            final newSupplier = await _supplierService.createSupplier(name, contactInfo);
+            await _supplierService.createSupplier(name, contactInfo);
             
-            // Update cache with new supplier
-            _preloader.addSupplierToCache(newSupplier);
-            
-            // Refresh local state from updated cache
-            setState(() {
-              _suppliers = _preloader.suppliers ?? _suppliers;
-              _filterSuppliers();
-            });
+            // Force reload from database to ensure fresh data
+            await _reloadSuppliersFromDatabase();
             
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -215,16 +235,10 @@ class _SuppliersTabState extends State<SuppliersTab> {
         supplier: supplier,
         onSave: (name, contactInfo) async {
           try {
-            final updatedSupplier = await _supplierService.updateSupplier(supplier.id, name, contactInfo);
+            await _supplierService.updateSupplier(supplier.id, name, contactInfo);
             
-            // Update cache with modified supplier
-            _preloader.updateSupplierInCache(updatedSupplier);
-            
-            // Refresh local state from updated cache
-            setState(() {
-              _suppliers = _preloader.suppliers ?? _suppliers;
-              _filterSuppliers();
-            });
+            // Force reload from database to ensure fresh data
+            await _reloadSuppliersFromDatabase();
             
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -270,14 +284,8 @@ class _SuppliersTabState extends State<SuppliersTab> {
       try {
         await _supplierService.deleteSupplier(supplier.id);
         
-        // Update cache - remove supplier
-        _preloader.removeSupplierFromCache(supplier.id);
-        
-        // Refresh local state from updated cache
-        setState(() {
-          _suppliers = _preloader.suppliers ?? _suppliers;
-          _filterSuppliers();
-        });
+        // Force reload from database to ensure fresh data
+        await _reloadSuppliersFromDatabase();
         
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -645,6 +653,32 @@ class _CustomersTabState extends State<CustomersTab> {
     _searchController.addListener(_filterCustomers);
   }
 
+  Future<void> _reloadCustomersFromDatabase() async {
+    try {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+
+      final customers = await _customerService.getAllCustomers();
+      
+      if (mounted) {
+        setState(() {
+          _customers = customers;
+          _isLoading = false;
+        });
+        _filterCustomers(); // Apply current search filter
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -711,16 +745,10 @@ class _CustomersTabState extends State<CustomersTab> {
       builder: (dialogContext) => AddEditCustomerDialog(
         onSave: (name, contactInfo) async {
           try {
-            final newCustomer = await _customerService.createCustomer(name, contactInfo);
+            await _customerService.createCustomer(name, contactInfo);
             
-            // Update cache with new customer
-            _preloader.addCustomerToCache(newCustomer);
-            
-            // Refresh local state from updated cache
-            setState(() {
-              _customers = _preloader.customers ?? _customers;
-              _filterCustomers();
-            });
+            // Force reload from database to ensure fresh data
+            await _reloadCustomersFromDatabase();
             
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -749,16 +777,10 @@ class _CustomersTabState extends State<CustomersTab> {
         customer: customer,
         onSave: (name, contactInfo) async {
           try {
-            final updatedCustomer = await _customerService.updateCustomer(customer.id, name, contactInfo);
+            await _customerService.updateCustomer(customer.id, name, contactInfo);
             
-            // Update cache with modified customer
-            _preloader.updateCustomerInCache(updatedCustomer);
-            
-            // Refresh local state from updated cache
-            setState(() {
-              _customers = _preloader.customers ?? _customers;
-              _filterCustomers();
-            });
+            // Force reload from database to ensure fresh data
+            await _reloadCustomersFromDatabase();
             
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -804,14 +826,8 @@ class _CustomersTabState extends State<CustomersTab> {
       try {
         await _customerService.deleteCustomer(customer.id);
         
-        // Update cache - remove customer
-        _preloader.removeCustomerFromCache(customer.id);
-        
-        // Refresh local state from updated cache
-        setState(() {
-          _customers = _preloader.customers ?? _customers;
-          _filterCustomers();
-        });
+        // Force reload from database to ensure fresh data
+        await _reloadCustomersFromDatabase();
         
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

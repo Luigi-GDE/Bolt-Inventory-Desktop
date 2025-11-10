@@ -913,7 +913,7 @@ class _InventoryPageState extends State<InventoryPage> {
     return RefreshIndicator(
       onRefresh: () => _loadInitialData(forceRefresh: true),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         child: GridView.builder(
           controller: _scrollController,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

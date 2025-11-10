@@ -28,7 +28,7 @@ class _ReportsPageState extends State<ReportsPage> {
   List<FlSpot> _shipmentTrendData = [];
   Map<String, int> _shipmentStatusCounts = {};
   List<InventoryItem> _lowStockItems = [];
-  List<InventoryItem> _topMovingItems = [];
+  List<Map<String, dynamic>> _topShippedItems = [];
   
   @override
   void initState() {
@@ -92,26 +92,30 @@ class _ReportsPageState extends State<ReportsPage> {
     
     // 3. Low stock items (critical for operations)
     _lowStockItems = _inventoryItems
-        .where((item) => item.quantity <= 10)
+        .where((item) => item.quantity <= item.lowStockThreshold)
         .toList()
       ..sort((a, b) => a.quantity.compareTo(b.quantity));
     
-    // 4. Most active items (by shipment frequency)
-    Map<String, int> itemShipmentCounts = {};
-    for (var shipment in _shipments) {
-      if (shipment.inventoryId != null && shipment.inventoryId!.isNotEmpty) {
-        itemShipmentCounts[shipment.inventoryId!] = 
-            (itemShipmentCounts[shipment.inventoryId!] ?? 0) + 1;
+    // 4. Load most shipped items (will be loaded separately)
+    _loadMostShippedItems();
+  }
+
+  Future<void> _loadMostShippedItems() async {
+    try {
+      final mostShippedItems = await _shipmentService.getMostShippedItems(limit: 3);
+      if (mounted) {
+        setState(() {
+          _topShippedItems = mostShippedItems;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading most shipped items: $e');
+      if (mounted) {
+        setState(() {
+          _topShippedItems = [];
+        });
       }
     }
-    
-    _topMovingItems = _inventoryItems
-        .where((item) => itemShipmentCounts.containsKey(item.id))
-        .toList()
-      ..sort((a, b) => (itemShipmentCounts[b.id] ?? 0)
-          .compareTo(itemShipmentCounts[a.id] ?? 0))
-      ..take(5)
-      ..toList();
   }
 
   Future<void> _exportToExcel() async {
@@ -747,36 +751,70 @@ class _ReportsPageState extends State<ReportsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Most Active Items',
-            style: GoogleFonts.roboto(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Colors.grey.shade800,
-            ),
+          Row(
+            children: [
+              Icon(
+                Icons.trending_up,
+                color: Color(0xFF4DB6AC),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Top 3 Most Shipped Items',
+                style: GoogleFonts.roboto(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey.shade800,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: _topMovingItems.isEmpty
+            child: _topShippedItems.isEmpty
                 ? Center(
-                    child: Text(
-                      'No activity data',
-                      style: GoogleFonts.roboto(color: Colors.grey.shade600),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.inventory_2_outlined,
+                          color: Colors.grey.shade400,
+                          size: 32,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'No shipment data available',
+                          style: GoogleFonts.roboto(
+                            color: Colors.grey.shade600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
                     ),
                   )
-                : ListView.builder(
-                    itemCount: _topMovingItems.length,
-                    itemBuilder: (context, index) {
-                      final item = _topMovingItems[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                : Column(
+                    children: _topShippedItems.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final item = entry.value;
+                      final String itemName = item['item_name'] ?? 'Unknown Item';
+                      final String inventoryNumber = item['inventory_number'] ?? 'N/A';
+                      final int totalShipped = item['total_shipped'] ?? 0;
+                      
+                      return Container(
+                        margin: EdgeInsets.only(bottom: index < _topShippedItems.length - 1 ? 12 : 0),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
                         child: Row(
                           children: [
                             Container(
                               width: 24,
                               height: 24,
                               decoration: BoxDecoration(
-                                color: Color(0xFF4DB6AC).withValues(alpha: 0.1),
+                                color: _getRankColor(index),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Center(
@@ -785,7 +823,7 @@ class _ReportsPageState extends State<ReportsPage> {
                                   style: GoogleFonts.roboto(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF4DB6AC),
+                                    color: Colors.white,
                                   ),
                                 ),
                               ),
@@ -796,32 +834,56 @@ class _ReportsPageState extends State<ReportsPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    item.itemName,
+                                    itemName,
                                     style: GoogleFonts.roboto(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.grey.shade800,
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
+                                  const SizedBox(height: 2),
                                   Text(
-                                    'Stock: ${item.quantity}',
+                                    'Inv #: $inventoryNumber',
                                     style: GoogleFonts.roboto(
                                       fontSize: 11,
                                       color: Colors.grey.shade600,
                                     ),
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
+                              ),
+                            ),
+                            Text(
+                              '$totalShipped units',
+                              style: GoogleFonts.roboto(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF4DB6AC),
                               ),
                             ),
                           ],
                         ),
                       );
-                    },
+                    }).toList(),
                   ),
           ),
         ],
       ),
     );
+  }
+
+  Color _getRankColor(int index) {
+    switch (index) {
+      case 0:
+        return const Color(0xFFFFD700); // Gold
+      case 1:
+        return const Color(0xFFC0C0C0); // Silver
+      case 2:
+        return const Color(0xFFCD7F32); // Bronze
+      default:
+        return Color(0xFF4DB6AC);
+    }
   }
   
   Color _getStatusColor(String status) {

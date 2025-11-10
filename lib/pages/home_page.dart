@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../main.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
+
+  void _navigateToPage(BuildContext context, int pageIndex) {
+    // Find the parent BoltDesktopHome widget and call its setSelectedIndex method
+    final homeState = boltDesktopHomeKey.currentState;
+    if (homeState != null && homeState.mounted) {
+      try {
+        // Use dynamic to call the method since we can't access the private class
+        (homeState as dynamic).setSelectedIndex(pageIndex);
+      } catch (e) {
+        debugPrint('Navigation error: $e');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +130,7 @@ class HomePage extends StatelessWidget {
                       description: "Add, edit, and track your inventory items",
                       icon: Icons.inventory_2,
                       color: Theme.of(context).colorScheme.primary,
+                      onTap: () => _navigateToPage(context, 2),
                     ),
                     _buildNavigationCard(
                       context: context,
@@ -123,6 +138,7 @@ class HomePage extends StatelessWidget {
                       description: "Access detailed analytics and insights",
                       icon: Icons.analytics,
                       color: const Color(0xFF66BB6A),
+                      onTap: () => _navigateToPage(context, 5),
                     ),
                     _buildNavigationCard(
                       context: context,
@@ -130,6 +146,7 @@ class HomePage extends StatelessWidget {
                       description: "Monitor incoming and outgoing shipments",
                       icon: Icons.local_shipping,
                       color: const Color(0xFF42A5F5),
+                      onTap: () => _navigateToPage(context, 3),
                     ),
                     _buildNavigationCard(
                       context: context,
@@ -137,6 +154,7 @@ class HomePage extends StatelessWidget {
                       description: "Organize your supplier relationships",
                       icon: Icons.business,
                       color: const Color(0xFFFF7043),
+                      onTap: () => _navigateToPage(context, 4),
                     ),
                   ],
                 ),
@@ -202,6 +220,7 @@ class HomePage extends StatelessWidget {
     required String description,
     required IconData icon,
     required Color color,
+    required VoidCallback onTap,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -223,9 +242,7 @@ class HomePage extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            // Navigation logic will be handled by the main navigation
-          },
+          onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(

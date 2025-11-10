@@ -3,9 +3,11 @@ import '../models/inventory_item.dart';
 import '../models/supplier.dart';
 import '../models/location.dart';
 import '../config/supabase_config.dart';
+import 'notification_service.dart';
 
 class InventoryService {
   final SupabaseClient _client = SupabaseConfig.client;
+  final NotificationService _notificationService = NotificationService();
 
   Future<List<InventoryItem>> getAllInventoryItems() async {
     try {
@@ -193,8 +195,26 @@ class InventoryService {
           .select()
           .single();
       
-      return InventoryItem.fromJson(response);
+      final createdItem = InventoryItem.fromJson(response);
+      
+      print('Created inventory item: ${createdItem.itemName} with quantity ${createdItem.quantity}');
+      
+      // Check if newly created item is low stock and create notification if needed
+      try {
+        await _notificationService.createLowStockNotification(
+          createdItem.id,
+          createdItem.itemName,
+          createdItem.quantity,
+          createdItem.lowStockThreshold,
+        );
+      } catch (notificationError) {
+        print('Warning: Failed to create low stock notification for new item ${createdItem.itemName}: $notificationError');
+        // Don't fail the entire operation if notification creation fails
+      }
+      
+      return createdItem;
     } catch (e) {
+      print('Error creating inventory item: $e');
       throw Exception('Failed to create inventory item: $e');
     }
   }
@@ -228,8 +248,26 @@ class InventoryService {
           .select()
           .single();
       
-      return InventoryItem.fromJson(response);
+      final updatedItem = InventoryItem.fromJson(response);
+      
+      print('Updated inventory item: ${updatedItem.itemName} with quantity ${updatedItem.quantity}');
+      
+      // Check if updated item is now low stock and create notification if needed
+      try {
+        await _notificationService.createLowStockNotification(
+          updatedItem.id,
+          updatedItem.itemName,
+          updatedItem.quantity,
+          updatedItem.lowStockThreshold,
+        );
+      } catch (notificationError) {
+        print('Warning: Failed to create low stock notification for updated item ${updatedItem.itemName}: $notificationError');
+        // Don't fail the entire operation if notification creation fails
+      }
+      
+      return updatedItem;
     } catch (e) {
+      print('Error updating inventory item: $e');
       throw Exception('Failed to update inventory item: $e');
     }
   }
@@ -243,8 +281,26 @@ class InventoryService {
           .select()
           .single();
       
-      return InventoryItem.fromJson(response);
+      final updatedItem = InventoryItem.fromJson(response);
+      
+      print('Updated inventory quantity for ${updatedItem.itemName}: ${updatedItem.quantity}');
+      
+      // Check if item is now low stock and create notification if needed
+      try {
+        await _notificationService.createLowStockNotification(
+          updatedItem.id,
+          updatedItem.itemName,
+          updatedItem.quantity,
+          updatedItem.lowStockThreshold,
+        );
+      } catch (notificationError) {
+        print('Warning: Failed to create low stock notification for quantity update ${updatedItem.itemName}: $notificationError');
+        // Don't fail the entire operation if notification creation fails
+      }
+      
+      return updatedItem;
     } catch (e) {
+      print('Error updating inventory quantity: $e');
       throw Exception('Failed to update inventory quantity: $e');
     }
   }
@@ -387,11 +443,29 @@ class InventoryService {
 
       final locationName = response['locations']?['name'] as String?;
       
-      return InventoryItem.fromJson({
+      final updatedItem = InventoryItem.fromJson({
         ...response,
         'location_name': locationName,
       });
+      
+      print('Updated inventory stock for ${updatedItem.itemName}: ${updatedItem.quantity} (operation: $operation, change: $quantityChange)');
+      
+      // Check if item is now low stock and create notification if needed
+      try {
+        await _notificationService.createLowStockNotification(
+          updatedItem.id,
+          updatedItem.itemName,
+          updatedItem.quantity,
+          updatedItem.lowStockThreshold,
+        );
+      } catch (notificationError) {
+        print('Warning: Failed to create low stock notification for stock update ${updatedItem.itemName}: $notificationError');
+        // Don't fail the entire operation if notification creation fails
+      }
+      
+      return updatedItem;
     } catch (e) {
+      print('Error updating inventory stock: $e');
       throw Exception('Failed to update inventory stock: $e');
     }
   }

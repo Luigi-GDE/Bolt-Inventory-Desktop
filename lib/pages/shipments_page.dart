@@ -1054,6 +1054,13 @@ class _ShipmentsPageState extends State<ShipmentsPage> with TickerProviderStateM
           child: ShipmentDetailsPage(
             shipment: _selectedShipment!,
             showAppBar: false,
+            onShipmentDeleted: () {
+              setState(() {
+                _showingShipmentDetails = false;
+                _selectedShipment = null;
+              });
+              _loadData(); // Refresh the shipment list
+            },
           ),
         ),
       ],

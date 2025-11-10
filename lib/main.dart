@@ -12,6 +12,8 @@ import 'pages/shipments_page.dart';
 import 'pages/contacts_page.dart';
 import 'pages/reports_page.dart';
 import 'pages/settings_page.dart';
+import 'widgets/auth_wrapper.dart';
+import 'services/auth_service.dart';
 
 // Global key to allow other widgets to change the selected page on the main shell
 // Use a non-private generic State key to avoid exposing private types in public API.
@@ -22,6 +24,9 @@ final GlobalKey<State> inventoryPageKey = GlobalKey<State>();
 
 // Global key for the shipments page to trigger dialogs and navigation
 final GlobalKey<State> shipmentsPageKey = GlobalKey<State>();
+
+// Global theme callback
+Function(bool)? globalThemeToggle;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,21 +51,56 @@ void _configureDesktopWindow() {
   }
 }
 
-class BoltDesktopApp extends StatelessWidget {
+class BoltDesktopApp extends StatefulWidget {
   const BoltDesktopApp({super.key});
+
+  @override
+  State<BoltDesktopApp> createState() => _BoltDesktopAppState();
+}
+
+class _BoltDesktopAppState extends State<BoltDesktopApp> {
+  bool _isDarkMode = false;
+
+  @override
+  void initState() {
+    super.initState();
+    globalThemeToggle = _toggleDarkMode;
+  }
+
+  void _toggleDarkMode(bool value) {
+    setState(() {
+      _isDarkMode = value;
+    });
+    
+    // Force rebuild of the main home widget
+    final homeState = boltDesktopHomeKey.currentState;
+    if (homeState != null && homeState.mounted) {
+      try {
+        (homeState as dynamic).forceRebuild();
+      } catch (e) {
+        debugPrint('Could not force rebuild: $e');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Bolt Inventory Desktop',
-      theme: _buildAppTheme(),
-      home: const DesktopLoginScreen(),
+      theme: _buildLightTheme(),
+      darkTheme: _buildDarkTheme(),
+      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      home: AuthWrapper(
+        onThemeToggle: _toggleDarkMode, 
+        isDarkMode: _isDarkMode,
+      ),
     );
   }
 
-  ThemeData _buildAppTheme() {
+  ThemeData _buildLightTheme() {
     return ThemeData(
+      brightness: Brightness.light,
       scaffoldBackgroundColor: Colors.white,
       colorScheme: const ColorScheme.light(
         primary: Color(0xFF4DB6AC),
@@ -70,32 +110,52 @@ class BoltDesktopApp extends StatelessWidget {
         onSurface: Color(0xFF0D47A1),
         outline: Color(0xFFE0E0E0),
       ),
-      cardTheme: _buildCardTheme(),
-      inputDecorationTheme: _buildInputTheme(),
+      cardTheme: _buildCardTheme(false),
+      inputDecorationTheme: _buildInputTheme(false),
       textTheme: _buildTextTheme(),
       elevatedButtonTheme: _buildButtonTheme(),
     );
   }
 
-  CardThemeData _buildCardTheme() {
-    return const CardThemeData(
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+  ThemeData _buildDarkTheme() {
+    return ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: const Color(0xFF121212),
+      colorScheme: const ColorScheme.dark(
+        primary: Color(0xFF4DB6AC),
+        secondary: Color(0xFFFFA726),
+        surface: Color(0xFF1E1E1E),
+        onPrimary: Colors.white,
+        onSurface: Colors.white,
+        outline: Color(0xFF424242),
       ),
-      color: Colors.white,
+      cardTheme: _buildCardTheme(true),
+      inputDecorationTheme: _buildInputTheme(true),
+      textTheme: _buildTextTheme(),
+      elevatedButtonTheme: _buildButtonTheme(),
     );
   }
 
-  InputDecorationTheme _buildInputTheme() {
+  CardThemeData _buildCardTheme(bool isDark) {
+    return CardThemeData(
+      elevation: 2,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(12)),
+      ),
+      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+    );
+  }
+
+  InputDecorationTheme _buildInputTheme(bool isDark) {
+    final borderColor = isDark ? const Color(0xFF424242) : const Color(0xFFE0E0E0);
     return InputDecorationTheme(
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+        borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+        borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -137,14 +197,15 @@ class DesktopLoginScreen extends StatefulWidget {
 
 class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _userController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passController = TextEditingController();
+  final AuthService _authService = AuthService();
   bool _isLoading = false;
   bool _obscurePassword = true;
 
   @override
   void dispose() {
-    _userController.dispose();
+    _emailController.dispose();
     _passController.dispose();
     super.dispose();
   }
@@ -155,27 +216,48 @@ class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
     setState(() => _isLoading = true);
     
     try {
-      await Future.delayed(const Duration(milliseconds: 500));
-      
-      if (mounted) {
+      final response = await _authService.signInWithEmail(
+        email: _emailController.text.trim(),
+        password: _passController.text.trim(),
+      );
+
+      if (response.user != null) {
+        if (!mounted) return;
+        
+        // Navigate to main app
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => BoltDesktopHome(key: boltDesktopHomeKey)),
         );
+      } else {
+        _showError('Login failed. Please check your credentials.');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Login failed: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      _showError(e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        margin: EdgeInsets.only(
+          bottom: MediaQuery.of(context).size.height - 100,
+          right: 20,
+          left: 20,
+        ),
+      ),
+    );
   }
 
   @override
@@ -213,17 +295,21 @@ class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
               ),
               const SizedBox(height: 32),
               TextFormField(
-                controller: _userController,
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
                 decoration: InputDecoration(
-                  labelText: "Username",
+                  labelText: "Email",
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  prefixIcon: const Icon(Icons.person),
+                  prefixIcon: const Icon(Icons.email),
                 ),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
-                    return 'Username is required';
+                    return 'Email is required';
+                  }
+                  if (!value.contains('@')) {
+                    return 'Please enter a valid email';
                   }
                   return null;
                 },
@@ -286,7 +372,14 @@ class _DesktopLoginScreenState extends State<DesktopLoginScreen> {
 }
 
 class BoltDesktopHome extends StatefulWidget {
-  const BoltDesktopHome({super.key});
+  final Function(bool)? onThemeToggle;
+  final bool? isDarkMode;
+  
+  const BoltDesktopHome({
+    super.key, 
+    this.onThemeToggle, 
+    this.isDarkMode,
+  });
 
   @override
   State<BoltDesktopHome> createState() => _BoltDesktopHomeState();
@@ -295,15 +388,46 @@ class BoltDesktopHome extends StatefulWidget {
 class _BoltDesktopHomeState extends State<BoltDesktopHome> {
   int _selectedIndex = 0;
 
-  final List<Widget> _pages = [
-    const HomePage(),
-    const NotificationsPage(),
-    InventoryPage(key: inventoryPageKey),
-    ShipmentsPage(key: shipmentsPageKey),
-    const ContactsPage(),
-    const ReportsPage(),
-    const SettingsPage(),
-  ];
+  late List<Widget> _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _buildPages();
+  }
+
+  @override
+  void didUpdateWidget(BoltDesktopHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Rebuild pages when theme properties change
+    if (oldWidget.isDarkMode != widget.isDarkMode) {
+      _buildPages();
+      setState(() {});
+    }
+  }
+
+  void _buildPages() {
+    _pages = [
+      const HomePage(),
+      const NotificationsPage(),
+      InventoryPage(key: inventoryPageKey),
+      ShipmentsPage(key: shipmentsPageKey),
+      const ContactsPage(),
+      const ReportsPage(),
+      SettingsPage(
+        onThemeToggle: widget.onThemeToggle ?? globalThemeToggle,
+        isDarkMode: widget.isDarkMode ?? false,
+      ),
+    ];
+  }
+
+  // Public method to force rebuild from external calls
+  void forceRebuild() {
+    if (mounted) {
+      _buildPages();
+      setState(() {});
+    }
+  }
 
   void _onItemTapped(int index) {
     try {
@@ -479,7 +603,7 @@ class SidebarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected 
-          ? Colors.white.withValues(alpha: 0.15)
+          ? Theme.of(context).colorScheme.onPrimary.withOpacity(0.15)
           : Colors.transparent,
       child: InkWell(
         onTap: onTap,
@@ -489,7 +613,7 @@ class SidebarItem extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onPrimary,
                 size: 20,
               ),
               const SizedBox(width: 12),
@@ -497,7 +621,7 @@ class SidebarItem extends StatelessWidget {
                 child: Text(
                   label,
                   style: GoogleFonts.roboto(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onPrimary,
                     fontSize: 14,
                     fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   ),

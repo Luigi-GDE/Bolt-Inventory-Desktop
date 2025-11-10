@@ -9,11 +9,13 @@ import '../services/inventory_service.dart';
 class ShipmentDetailsPage extends StatefulWidget {
   final Shipment shipment;
   final bool showAppBar;
+  final VoidCallback? onShipmentDeleted;
 
   const ShipmentDetailsPage({
     super.key,
     required this.shipment,
     this.showAppBar = true,
+    this.onShipmentDeleted,
   });
 
   @override
@@ -227,7 +229,17 @@ class _ShipmentDetailsPageState extends State<ShipmentDetailsPage>
       
       if (mounted) {
         Navigator.of(context).pop(); // Close loading dialog
-        Navigator.of(context).pop(); // Go back to previous screen
+        
+        // Notify parent if callback is provided
+        if (widget.onShipmentDeleted != null) {
+          widget.onShipmentDeleted!();
+        }
+        
+        // Only navigate back if we have an app bar (meaning we're in a separate route)
+        if (widget.showAppBar) {
+          Navigator.of(context).pop(); // Go back to previous screen
+        }
+        
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Shipment deleted successfully'),
